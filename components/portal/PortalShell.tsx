@@ -26,7 +26,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import type { PortalSession } from "@/lib/portal-auth";
 import type { PortalRole } from "@/lib/portal-apps";
-import type { MemoRecord } from "@/lib/memo-types";
+import type { MemoAcknowledgePayload, MemoRecord } from "@/lib/memo-types";
 import type { OnboardingDocumentRecord } from "@/lib/onboarding-types";
 import GlitchLogo from "@/components/portal/GlitchLogo";
 import ChangePasswordModal from "@/components/portal/ChangePasswordModal";
@@ -284,13 +284,21 @@ export default function PortalShell({
     router,
   ]);
 
-  const handleAcknowledgeMandatory = async (memo: MemoRecord) => {
+  const handleAcknowledgeMandatory = async (
+    memo: MemoRecord,
+    payload: MemoAcknowledgePayload
+  ) => {
     setAcknowledgingMandatory(true);
     try {
       const res = await fetch(`/api/memos/${memo.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ acknowledge: true }),
+        body: JSON.stringify({
+          acknowledge: true,
+          typed_name: payload.typed_name,
+          signature_data_url: payload.signature_data_url,
+          confirmed: payload.confirmed,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to acknowledge memo.");
@@ -299,7 +307,7 @@ export default function PortalShell({
       cachedShellState.unacknowledgedMemosCount = remaining.length;
       setMandatoryMemos(remaining);
       setUnacknowledgedMemosCount(remaining.length);
-      toast.success("Memo acknowledged.");
+      toast.success("Memo signed and acknowledged.");
       router.refresh();
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to acknowledge memo.");

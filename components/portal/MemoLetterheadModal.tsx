@@ -1,15 +1,23 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, LogOut, Printer, X } from "lucide-react";
-import type { MemoRecord } from "@/lib/memo-types";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  LogOut,
+  Printer,
+  ShieldCheck,
+  X,
+} from "lucide-react";
+import type { MemoAcknowledgePayload, MemoRecord } from "@/lib/memo-types";
 import { BRANDING } from "@/lib/branding";
 import { useModalBehavior } from "@/lib/use-modal-behavior";
+import SignaturePad from "@/components/portal/SignaturePad";
 
 interface MemoLetterheadModalProps {
   memo: MemoRecord | null;
   onClose: () => void;
-  onAcknowledge?: (memo: MemoRecord) => void;
+  onAcknowledge?: (memo: MemoRecord, payload: MemoAcknowledgePayload) => void;
   acknowledging?: boolean;
   mandatory?: boolean;
   queueIndex?: number;
@@ -28,10 +36,14 @@ export default function MemoLetterheadModal({
   onSignOut,
 }: MemoLetterheadModalProps) {
   const [confirmedRead, setConfirmedRead] = useState(false);
+  const [typedName, setTypedName] = useState(memo?.employee_name || "");
+  const [signatureDataUrl, setSignatureDataUrl] = useState<string | null>(null);
 
   useEffect(() => {
     setConfirmedRead(false);
-  }, [memo?.id]);
+    setTypedName(memo?.employee_name || "");
+    setSignatureDataUrl(null);
+  }, [memo?.id, memo?.employee_name]);
 
   useModalBehavior(Boolean(memo), onClose, {
     disabled: mandatory || acknowledging,
@@ -253,60 +265,57 @@ export default function MemoLetterheadModal({
 
                 {/* Employee Digital Receipt Acknowledgment Block */}
                 <div>
-                  <div className="text-xs text-slate-500 mb-2">
+                  <div className="text-xs text-slate-500 mb-1">
                     Employee Receipt Acknowledgment:
                   </div>
                   {memo.acknowledged_at ? (
-                    <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-800">
-                      <div className="font-bold flex items-center gap-1.5">
-                        <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                        <span>
-                          Digitally Acknowledged by {memo.employee_name}
-                        </span>
+                    memo.acknowledged_signature_data_url ? (
+                      <div>
+                        <div className="w-56">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={memo.acknowledged_signature_data_url}
+                            alt={`${memo.acknowledged_typed_name || memo.employee_name} Signature`}
+                            className="h-14 w-auto object-contain -mb-2 ml-1 mix-blend-multiply select-none pointer-events-none"
+                          />
+                          <div className="border-b border-slate-400 pb-1">
+                            <div className="text-sm font-bold text-slate-900">
+                              {memo.acknowledged_typed_name || memo.employee_name}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="text-xs font-medium text-emerald-700 mt-1 flex items-center gap-1">
+                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                          <span>Digitally Signed via RIS Portal</span>
+                        </div>
+                        <div className="text-[11px] font-mono text-slate-500 mt-0.5">
+                          {new Date(memo.acknowledged_at).toLocaleString()}
+                        </div>
                       </div>
-                      <div className="text-[11px] font-mono text-emerald-700 mt-1">
-                        Verified via RIS Portal •{" "}
-                        {new Date(memo.acknowledged_at).toLocaleString()}
+                    ) : (
+                      <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-800 mt-1">
+                        <div className="font-bold flex items-center gap-1.5">
+                          <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                          <span>
+                            Digitally Acknowledged by {memo.employee_name}
+                          </span>
+                        </div>
+                        <div className="text-[11px] font-mono text-emerald-700 mt-1">
+                          Verified via RIS Portal •{" "}
+                          {new Date(memo.acknowledged_at).toLocaleString()}
+                        </div>
                       </div>
-                    </div>
+                    )
                   ) : (
-                    <div className="rounded-lg border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-900">
+                    <div className="rounded-lg border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-900 mt-1">
                       <div className="font-bold">
-                        Pending Acknowledgment ({memo.employee_name})
+                        Pending Signature ({memo.employee_name})
                       </div>
                       <div className="text-[11px] text-amber-700 mt-0.5">
-                        Employee has not yet clicked Acknowledge Receipt in the portal.
+                        {onAcknowledge
+                          ? "Scroll below to type your name and draw your signature."
+                          : "Employee has not yet signed this memorandum in the portal."}
                       </div>
-                      {onAcknowledge && (
-                        <div className="mt-3 space-y-2.5 print:hidden">
-                          {mandatory && (
-                            <label className="flex items-start gap-2 text-xs text-slate-800 cursor-pointer select-none">
-                              <input
-                                type="checkbox"
-                                checked={confirmedRead}
-                                onChange={(e) => setConfirmedRead(e.target.checked)}
-                                className="mt-0.5 h-4 w-4 rounded border-slate-400 text-blue-600 focus:ring-blue-600 cursor-pointer"
-                              />
-                              <span className="font-medium leading-snug">
-                                I confirm that I have read, understood, and received a copy of this memorandum.
-                              </span>
-                            </label>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => onAcknowledge(memo)}
-                            disabled={acknowledging || (mandatory && !confirmedRead)}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            <span>
-                              {acknowledging
-                                ? "Acknowledging…"
-                                : "I Acknowledge Receipt of This Memo"}
-                            </span>
-                          </button>
-                        </div>
-                      )}
                     </div>
                   )}
                 </div>
@@ -319,6 +328,103 @@ export default function MemoLetterheadModal({
               Proprietary Document
             </div>
           </div>
+
+          {/* Employee E-Signature Acknowledgment Card (Hidden when printing) */}
+          {!memo.acknowledged_at && onAcknowledge && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (
+                  acknowledging ||
+                  !confirmedRead ||
+                  typedName.trim().length < 2 ||
+                  !signatureDataUrl
+                ) {
+                  return;
+                }
+                onAcknowledge(memo, {
+                  typed_name: typedName.trim(),
+                  signature_data_url: signatureDataUrl,
+                  confirmed: true,
+                });
+              }}
+              className="mx-auto mt-4 max-w-[740px] rounded-lg border border-slate-200 bg-white p-5 sm:p-6 shadow-md space-y-4 dark:border-white/10 dark:bg-neutral-900 print:hidden"
+            >
+              <div className="flex items-start gap-2.5">
+                <ShieldCheck className="h-5 w-5 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+                <div>
+                  <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Employee E-Signature Acknowledgment
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-neutral-400 mt-0.5">
+                    Type your full name, draw your signature, and confirm below to acknowledge receipt of this memorandum.
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-neutral-300 mb-1">
+                  Full Name (Typed) *
+                </label>
+                <input
+                  type="text"
+                  value={typedName}
+                  onChange={(e) => setTypedName(e.target.value)}
+                  placeholder="Enter your full name"
+                  required
+                  disabled={acknowledging}
+                  className="w-full h-11 sm:h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-white/15 dark:bg-neutral-800 dark:text-white"
+                />
+              </div>
+
+              <SignaturePad
+                key={memo.id}
+                onChange={setSignatureDataUrl}
+                disabled={acknowledging}
+              />
+
+              <label className="flex items-start gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-3 text-xs text-slate-700 dark:border-white/10 dark:bg-neutral-800/60 dark:text-neutral-200 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={confirmedRead}
+                  onChange={(e) => setConfirmedRead(e.target.checked)}
+                  disabled={acknowledging}
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600 cursor-pointer"
+                />
+                <span className="leading-relaxed">
+                  I confirm that I have read, understood, and received a copy of this memorandum. I understand this electronic signature and timestamp will be stored as an official company record.
+                </span>
+              </label>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-white/10">
+                {!mandatory && (
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    disabled={acknowledging}
+                    className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/15 dark:text-neutral-300 dark:hover:bg-neutral-800 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  disabled={
+                    acknowledging ||
+                    !confirmedRead ||
+                    typedName.trim().length < 2 ||
+                    !signatureDataUrl
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-5 py-2.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-45 disabled:cursor-not-allowed transition cursor-pointer"
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  <span>
+                    {acknowledging ? "Signing & Recording…" : "Acknowledge & Sign"}
+                  </span>
+                </button>
+              </div>
+            </form>
+          )}
         </div>
       </div>
     </div>

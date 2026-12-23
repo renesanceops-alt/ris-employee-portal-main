@@ -565,6 +565,8 @@ export async function GET() {
         attachment_url: (row.attachment_url as string) || null,
         issued_by: (row.issued_by as string) || null,
         acknowledged_at: null,
+        acknowledged_typed_name: null,
+        acknowledged_signature_data_url: null,
         created_at: String(row.created_at || ""),
       }))
       .reverse(); // Oldest unacknowledged memo first

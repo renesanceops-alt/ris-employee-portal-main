@@ -17,7 +17,7 @@ import PortalShell from "@/components/portal/PortalShell";
 import MemoLetterheadModal from "@/components/portal/MemoLetterheadModal";
 import { useToast } from "@/components/ui/ToastProvider";
 import { useModalBehavior } from "@/lib/use-modal-behavior";
-import type { MemoRecord } from "@/lib/memo-types";
+import type { MemoAcknowledgePayload, MemoRecord } from "@/lib/memo-types";
 
 interface AttachmentPreview {
   url: string;
@@ -87,21 +87,38 @@ export default function EmployeeMemosPage() {
     loadMemos();
   }, [loadMemos]);
 
-  const handleAcknowledge = async (memoId: string) => {
+  const handleAcknowledge = async (
+    memoId: string,
+    payload: MemoAcknowledgePayload
+  ) => {
     setAcknowledgingId(memoId);
     try {
       const res = await fetch(`/api/memos/${memoId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ acknowledge: true }),
+        body: JSON.stringify({
+          acknowledge: true,
+          typed_name: payload.typed_name,
+          signature_data_url: payload.signature_data_url,
+          confirmed: payload.confirmed,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to acknowledge memo.");
       await loadMemos();
-      toast.success("Memo receipt acknowledged.");
+      toast.success("Memo signed and acknowledged.");
       setLetterheadMemo((prev) =>
         prev && prev.id === memoId
-          ? { ...prev, acknowledged_at: new Date().toISOString() }
+          ? {
+              ...prev,
+              acknowledged_at:
+                data.memo?.acknowledged_at || new Date().toISOString(),
+              acknowledged_typed_name:
+                data.memo?.acknowledged_typed_name || payload.typed_name,
+              acknowledged_signature_data_url:
+                data.memo?.acknowledged_signature_data_url ||
+                payload.signature_data_url,
+            }
           : prev
       );
     } catch (err: unknown) {
@@ -293,16 +310,11 @@ export default function EmployeeMemosPage() {
                     {!memo.acknowledged_at && (
                       <button
                         type="button"
-                        onClick={() => handleAcknowledge(memo.id)}
-                        disabled={acknowledgingId === memo.id}
-                        className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 dark:hover:bg-blue-500 transition cursor-pointer disabled:opacity-50"
+                        onClick={() => setLetterheadMemo(memo)}
+                        className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 dark:hover:bg-blue-500 transition cursor-pointer"
                       >
                         <CheckCircle2 className="h-4 w-4" />
-                        <span>
-                          {acknowledgingId === memo.id
-                            ? "Saving…"
-                            : "Acknowledge Receipt"}
-                        </span>
+                        <span>Review &amp; Sign Memo</span>
                       </button>
                     )}
                   </div>
@@ -317,7 +329,7 @@ export default function EmployeeMemosPage() {
       <MemoLetterheadModal
         memo={letterheadMemo}
         onClose={() => setLetterheadMemo(null)}
-        onAcknowledge={(m) => handleAcknowledge(m.id)}
+        onAcknowledge={(m, payload) => handleAcknowledge(m.id, payload)}
         acknowledging={acknowledgingId === letterheadMemo?.id}
       />
 

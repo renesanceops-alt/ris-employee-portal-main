@@ -126,6 +126,13 @@ export async function GET() {
           attachment_url: (row.attachment_url as string) || null,
           issued_by: (row.issued_by as string) || null,
           acknowledged_at: (row.acknowledged_at as string) || null,
+          acknowledged_typed_name:
+            (row.acknowledged_typed_name as string) || null,
+          acknowledged_signature_data_url:
+            (row.acknowledged_signature_data_url as string) || null,
+          acknowledged_ip: (row.acknowledged_ip as string) || null,
+          acknowledged_user_agent:
+            (row.acknowledged_user_agent as string) || null,
           created_at: String(row.created_at || ""),
         };
       });
@@ -234,6 +241,11 @@ export async function GET() {
       attachment_url: (row.attachment_url as string) || null,
       issued_by: (row.issued_by as string) || null,
       acknowledged_at: (row.acknowledged_at as string) || null,
+      acknowledged_typed_name: (row.acknowledged_typed_name as string) || null,
+      acknowledged_signature_data_url:
+        (row.acknowledged_signature_data_url as string) || null,
+      acknowledged_ip: (row.acknowledged_ip as string) || null,
+      acknowledged_user_agent: (row.acknowledged_user_agent as string) || null,
       created_at: String(row.created_at || ""),
     }));
 

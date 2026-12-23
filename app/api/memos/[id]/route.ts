@@ -2,6 +2,30 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPortalSession } from "@/lib/portal-auth";
 
+function extractClientIp(request: Request): string {
+  const fwd = request.headers.get("x-forwarded-for");
+  if (fwd) {
+    const first = fwd.split(",")[0]?.trim();
+    if (first) return first;
+  }
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
+  return "unknown";
+}
+
+function isMissingColumnError(
+  error: { code?: string; message?: string } | null | undefined
+): boolean {
+  const code = String(error?.code || "");
+  const msg = String(error?.message || "").toLowerCase();
+  return (
+    code === "42703" ||
+    code === "PGRST204" ||
+    msg.includes("acknowledged_signature_data_url") ||
+    msg.includes("acknowledged_typed_name")
+  );
+}
+
 export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> }
@@ -32,7 +56,7 @@ export async function PATCH(
       );
     }
 
-    // Employee can ONLY acknowledge receipt of their own memo
+    // Employee can ONLY acknowledge receipt of their own memo (with e-signature)
     if (session.role !== "admin") {
       if (
         !session.employee?.id ||
@@ -47,17 +71,63 @@ export async function PATCH(
         );
       }
 
+      const confirmed = body.confirmed === true;
+      const typedName = String(body.typed_name || "").trim();
+      const signatureDataUrl = String(body.signature_data_url || "").trim();
+
+      if (!confirmed) {
+        return NextResponse.json(
+          { error: "Please check the confirmation box before signing." },
+          { status: 400 }
+        );
+      }
+      if (typedName.length < 2) {
+        return NextResponse.json(
+          { error: "Please type your full name." },
+          { status: 400 }
+        );
+      }
+      if (
+        !signatureDataUrl.startsWith("data:image/png;base64,") ||
+        signatureDataUrl.length < 200 ||
+        signatureDataUrl.length > 500_000
+      ) {
+        return NextResponse.json(
+          { error: "Please draw your signature in the signature box." },
+          { status: 400 }
+        );
+      }
+
+      const signerIp = extractClientIp(request);
+      const signerUserAgent = (request.headers.get("user-agent") || "").slice(
+        0,
+        400
+      );
+
       const { data: updated, error: updErr } = await supabaseAdmin
         .from("employee_memos")
         .update({
           acknowledged_at:
             existing.acknowledged_at || new Date().toISOString(),
+          acknowledged_typed_name: typedName,
+          acknowledged_signature_data_url: signatureDataUrl,
+          acknowledged_ip: signerIp,
+          acknowledged_user_agent: signerUserAgent,
         })
         .eq("id", id)
         .select("*")
         .single();
 
       if (updErr) {
+        if (isMissingColumnError(updErr)) {
+          return NextResponse.json(
+            {
+              error:
+                "Memo e-signature columns are not yet enabled in Supabase. Ask HR/Admin to run the 20261223_memo_employee_signature.sql migration.",
+            },
+            { status: 500 }
+          );
+        }
         return NextResponse.json({ error: updErr.message }, { status: 500 });
       }
       return NextResponse.json({ memo: updated });

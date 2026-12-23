@@ -524,6 +524,12 @@ export const ALLOWED_MEMO_MIME_TYPES = [
   "image/webp",
 ] as const;
 
+export interface MemoAcknowledgePayload {
+  typed_name: string;
+  signature_data_url: string;
+  confirmed: boolean;
+}
+
 export interface MemoRecord {
   id: string;
   employee_id: string;
@@ -541,6 +547,10 @@ export interface MemoRecord {
   attachment_url: string | null;
   issued_by: string | null;
   acknowledged_at: string | null;
+  acknowledged_typed_name?: string | null;
+  acknowledged_signature_data_url?: string | null;
+  acknowledged_ip?: string | null;
+  acknowledged_user_agent?: string | null;
   created_at: string;
 }
 
