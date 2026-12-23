@@ -47,7 +47,7 @@ export default function DateRangeFilter({
             label: opt.label,
           }))}
         />
-        {preset !== "custom" && bounds.label && (
+        {preset !== "custom" && preset !== "all" && bounds.label && (
           <span className="hidden sm:inline text-[11px] font-mono text-slate-500 dark:text-neutral-400 border-l border-slate-200 dark:border-white/10 pl-2">
             {bounds.label}
           </span>

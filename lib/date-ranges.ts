@@ -1,6 +1,7 @@
 import { getManilaTodayDateString } from "@/lib/absence-types";
 
 export type DateRangePreset =
+  | "all"
   | "current_cutoff"
   | "prev_cutoff"
   | "this_month"
@@ -17,6 +18,7 @@ export const DATE_RANGE_OPTIONS: Array<{
   id: DateRangePreset;
   label: string;
 }> = [
+  { id: "all", label: "All Dates" },
   { id: "current_cutoff", label: "Current Cutoff" },
   { id: "prev_cutoff", label: "Previous Cutoff" },
   { id: "this_month", label: "This Month" },
@@ -58,6 +60,10 @@ export function getDateRangeBounds(
   customTo?: string,
   todayYmd?: string
 ): DateRangeBounds {
+  if (preset === "all") {
+    return { from: "", to: "", label: "All dates" };
+  }
+
   if (preset === "custom") {
     const from = customFrom && /^\d{4}-\d{2}-\d{2}$/.test(customFrom) ? customFrom : "";
     const to = customTo && /^\d{4}-\d{2}-\d{2}$/.test(customTo) ? customTo : "";
@@ -142,6 +148,7 @@ export function isDateInRange(
 
 export function isValidDateRangePreset(v: string | null): v is DateRangePreset {
   return (
+    v === "all" ||
     v === "current_cutoff" ||
     v === "prev_cutoff" ||
     v === "this_month" ||
