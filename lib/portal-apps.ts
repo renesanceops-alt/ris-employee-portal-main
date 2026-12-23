@@ -47,11 +47,11 @@ export const PORTAL_MINI_APPS: PortalMiniApp[] = [
     id: "memos",
     name: "Memos",
     employeeTitle: "My Memos",
-    adminTitle: "Memos & Offenses",
+    adminTitle: "Memos",
     employeeDescription:
-      "View memos issued to your profile and acknowledge receipt.",
+      "View memos issued to your profile and sign to acknowledge receipt.",
     adminDescription:
-      "Upload employee memos, track 1st/2nd/3rd offenses, and monitor acknowledgments.",
+      "Create official memos, track employee signatures, and browse memo history.",
     employeeHref: "/memos",
     adminHref: "/memos/admin",
     status: "live",

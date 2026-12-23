@@ -408,7 +408,7 @@ export default function PortalShell({
       },
       {
         id: "memos" as const,
-        label: "Memos & Offenses",
+        label: "Memos",
         href: "/memos/admin",
         icon: FileWarning,
         badge: unacknowledgedMemosCount,

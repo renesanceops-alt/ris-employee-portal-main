@@ -20,6 +20,7 @@ import {
 import PortalShell from "@/components/portal/PortalShell";
 import MemoLetterheadModal from "@/components/portal/MemoLetterheadModal";
 import DateRangeFilter from "@/components/ui/DateRangeFilter";
+import SelectMenu from "@/components/ui/SelectMenu";
 import { useToast } from "@/components/ui/ToastProvider";
 import {
   getDateRangeBounds,
@@ -82,11 +83,10 @@ export default function AdminMemosPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [viewTab, setViewTab] = useState<"summary" | "history">("summary");
-  const [showAllEmployees, setShowAllEmployees] = useState(false);
-  const [ackFilter, setAckFilter] = useState<"pending" | "acknowledged" | "all">("pending");
+  const [ackFilter, setAckFilter] = useState<"all" | "pending" | "acknowledged">("all");
+  const [employeeFilter, setEmployeeFilter] = useState<string>("all");
   const [dateRangePreset, setDateRangePreset] =
-    useState<DateRangePreset>("current_cutoff");
+    useState<DateRangePreset>("all");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
   const [visibleLimit, setVisibleLimit] = useState(25);
@@ -164,10 +164,10 @@ export default function AdminMemosPage() {
     setProcessEffectiveDate((prev) => prev || today);
 
     const params = new URLSearchParams(window.location.search);
-    const v = params.get("view");
-    if (v === "summary" || v === "history") setViewTab(v);
     const a = params.get("ack");
     if (a === "pending" || a === "acknowledged" || a === "all") setAckFilter(a);
+    const emp = params.get("employee");
+    if (emp) setEmployeeFilter(emp);
     const r = params.get("range");
     if (isValidDateRangePreset(r)) setDateRangePreset(r);
     setUrlHydrated(true);
@@ -176,17 +176,21 @@ export default function AdminMemosPage() {
   useEffect(() => {
     if (!urlHydrated) return;
     const params = new URLSearchParams(window.location.search);
-    params.set("view", viewTab);
-    if (viewTab === "history") {
-      params.set("ack", ackFilter);
-      if (ackFilter === "pending") {
-        params.delete("range");
-      } else {
-        params.set("range", dateRangePreset);
-      }
-    } else {
+    params.delete("view");
+    if (ackFilter === "all") {
       params.delete("ack");
+    } else {
+      params.set("ack", ackFilter);
+    }
+    if (employeeFilter === "all") {
+      params.delete("employee");
+    } else {
+      params.set("employee", employeeFilter);
+    }
+    if (dateRangePreset === "all") {
       params.delete("range");
+    } else {
+      params.set("range", dateRangePreset);
     }
     const qs = params.toString();
     window.history.replaceState(
@@ -195,7 +199,7 @@ export default function AdminMemosPage() {
       qs ? `${window.location.pathname}?${qs}` : window.location.pathname
     );
     setVisibleLimit(25);
-  }, [viewTab, ackFilter, dateRangePreset, urlHydrated]);
+  }, [ackFilter, employeeFilter, dateRangePreset, urlHydrated]);
 
   const closeIssueModal = useCallback(() => {
     if (saving || craftingAi) return;
@@ -564,25 +568,35 @@ export default function AdminMemosPage() {
     [dateRangePreset, customFrom, customTo, todayYmd]
   );
 
-  const filteredSummaries = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return employeeSummaries.filter((e) => {
-      if (!showAllEmployees && !q && e.total_memos === 0) return false;
-      if (!q) return true;
-      return (
-        e.employee_name.toLowerCase().includes(q) ||
-        String(e.biometric_id).includes(q) ||
-        (e.department || "").toLowerCase().includes(q)
-      );
-    });
-  }, [employeeSummaries, searchQuery, showAllEmployees]);
+  const employeeFilterOptions = useMemo(() => {
+    const sorted = [...employeeSummaries].sort((a, b) =>
+      a.employee_name.localeCompare(b.employee_name)
+    );
+    return [
+      {
+        value: "all",
+        label: "All Employees",
+        description: `${memos.length} total memo${memos.length === 1 ? "" : "s"}`,
+      },
+      ...sorted.map((emp) => ({
+        value: emp.employee_id,
+        label: emp.employee_name,
+        description: `${emp.total_memos} memo${emp.total_memos === 1 ? "" : "s"}${
+          emp.department ? ` · ${emp.department}` : ""
+        }`,
+      })),
+    ];
+  }, [employeeSummaries, memos.length]);
 
   const filteredMemos = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return memos.filter((m) => {
       if (ackFilter === "pending" && m.acknowledged_at) return false;
       if (ackFilter === "acknowledged" && !m.acknowledged_at) return false;
-      if (ackFilter !== "pending" && !isDateInRange(m.memo_date, dateBounds)) {
+      if (employeeFilter !== "all" && m.employee_id !== employeeFilter) {
+        return false;
+      }
+      if (!isDateInRange(m.memo_date, dateBounds)) {
         return false;
       }
       if (!q) return true;
@@ -590,10 +604,26 @@ export default function AdminMemosPage() {
         m.employee_name.toLowerCase().includes(q) ||
         m.title.toLowerCase().includes(q) ||
         m.category.toLowerCase().includes(q) ||
-        m.offense_level.toLowerCase().includes(q)
+        m.offense_level.toLowerCase().includes(q) ||
+        (m.notes || "").toLowerCase().includes(q)
       );
     });
-  }, [memos, searchQuery, ackFilter, dateBounds]);
+  }, [memos, searchQuery, ackFilter, employeeFilter, dateBounds]);
+
+  const hasActiveFilters =
+    ackFilter !== "all" ||
+    employeeFilter !== "all" ||
+    dateRangePreset !== "all" ||
+    Boolean(searchQuery.trim());
+
+  const clearAllFilters = () => {
+    setAckFilter("all");
+    setEmployeeFilter("all");
+    setDateRangePreset("all");
+    setCustomFrom("");
+    setCustomTo("");
+    setSearchQuery("");
+  };
 
   const displayedMemos = useMemo(
     () => filteredMemos.slice(0, visibleLimit),
@@ -616,19 +646,19 @@ export default function AdminMemosPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Memos &amp; Offenses
+              Memos
             </h1>
             <p className="text-sm text-slate-500 dark:text-neutral-400 mt-0.5">
-              Official Memo Generator with automatic repeat-offense handbook penalties and Bright Rooster letterhead.
+              Create official memos, track employee signatures, and browse memo history.
             </p>
           </div>
           <button
             type="button"
-            onClick={() => openIssueModal("")}
+            onClick={() => openIssueModal(employeeFilter !== "all" ? employeeFilter : "")}
             className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 dark:hover:bg-blue-500 transition shadow-xs cursor-pointer"
           >
             <Plus className="h-4 w-4" />
-            <span>Official Memo Generator</span>
+            <span>New Memo</span>
           </button>
         </div>
 
@@ -664,110 +694,102 @@ export default function AdminMemosPage() {
           </div>
           <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 dark:border-white/10 dark:bg-neutral-900">
             <div className="text-xs font-medium text-slate-500 dark:text-neutral-400 truncate">
-              Staff w/ Memos
-            </div>
-            <div className="mt-1 font-mono text-2xl font-bold text-slate-900 dark:text-white">
-              {counts.employeesWithMemos}
-            </div>
-          </div>
-          <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 dark:border-white/10 dark:bg-neutral-900">
-            <div className="text-xs font-medium text-slate-500 dark:text-neutral-400 truncate">
-              Pending Ack
+              Pending Signature
             </div>
             <div className="mt-1 font-mono text-2xl font-bold text-amber-600 dark:text-amber-400">
               {counts.unacknowledged}
             </div>
           </div>
+          <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 dark:border-white/10 dark:bg-neutral-900">
+            <div className="text-xs font-medium text-slate-500 dark:text-neutral-400 truncate">
+              Acknowledged
+            </div>
+            <div className="mt-1 font-mono text-2xl font-bold text-emerald-600 dark:text-emerald-400">
+              {Math.max(0, counts.total - counts.unacknowledged)}
+            </div>
+          </div>
         </div>
 
-        {/* Toolbar */}
-        <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-white/10 dark:bg-neutral-900 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex gap-1 rounded-lg bg-slate-100 p-1 dark:bg-neutral-800">
-              <button
-                type="button"
-                onClick={() => setViewTab("summary")}
-                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                  viewTab === "summary"
-                    ? "bg-white text-slate-900 shadow-xs dark:bg-neutral-700 dark:text-white"
-                    : "text-slate-600 hover:text-slate-900 dark:text-neutral-400"
-                }`}
-              >
-                Employees w/ Memos ({counts.employeesWithMemos})
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewTab("history")}
-                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                  viewTab === "history"
-                    ? "bg-white text-slate-900 shadow-xs dark:bg-neutral-700 dark:text-white"
-                    : "text-slate-600 hover:text-slate-900 dark:text-neutral-400"
-                }`}
-              >
-                Memo History ({memos.length})
-              </button>
+        {/* Filter Toolbar */}
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-white/10 dark:bg-neutral-900 space-y-3">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex gap-1 rounded-lg bg-slate-100 p-1 dark:bg-neutral-800">
+                {(
+                  [
+                    { id: "all", label: `All (${counts.total})` },
+                    { id: "pending", label: `Pending (${counts.unacknowledged})` },
+                    {
+                      id: "acknowledged",
+                      label: `Acknowledged (${Math.max(0, counts.total - counts.unacknowledged)})`,
+                    },
+                  ] as const
+                ).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setAckFilter(t.id)}
+                    className={`rounded-md px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
+                      ackFilter === t.id
+                        ? "bg-white text-slate-900 shadow-xs dark:bg-neutral-700 dark:text-white"
+                        : "text-slate-600 hover:text-slate-900 dark:text-neutral-400"
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="w-full sm:w-56">
+                <SelectMenu
+                  value={employeeFilter}
+                  onChange={setEmployeeFilter}
+                  options={employeeFilterOptions}
+                  placeholder="All Employees"
+                  compact
+                  searchable
+                  searchPlaceholder="Search employee…"
+                  ariaLabel="Filter by employee"
+                />
+              </div>
+
+              <DateRangeFilter
+                preset={dateRangePreset}
+                onPresetChange={setDateRangePreset}
+                customFrom={customFrom}
+                customTo={customTo}
+                onCustomFromChange={setCustomFrom}
+                onCustomToChange={setCustomTo}
+              />
             </div>
 
-            {viewTab === "summary" ? (
-              <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 h-9 text-xs font-medium text-slate-600 dark:border-white/10 dark:bg-neutral-800 dark:text-neutral-300 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={showAllEmployees}
-                  onChange={(e) => setShowAllEmployees(e.target.checked)}
-                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
-                />
-                <span>Show all employees ({employeeSummaries.length})</span>
-              </label>
-            ) : (
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="flex gap-1 rounded-lg bg-slate-100 p-1 dark:bg-neutral-800">
-                  {(
-                    [
-                      { id: "pending", label: `Pending Ack (${counts.unacknowledged})` },
-                      {
-                        id: "acknowledged",
-                        label: `Acknowledged (${counts.total - counts.unacknowledged})`,
-                      },
-                      { id: "all", label: `All (${counts.total})` },
-                    ] as const
-                  ).map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setAckFilter(t.id)}
-                      className={`rounded-md px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
-                        ackFilter === t.id
-                          ? "bg-white text-slate-900 shadow-xs dark:bg-neutral-700 dark:text-white"
-                          : "text-slate-600 hover:text-slate-900 dark:text-neutral-400"
-                      }`}
-                    >
-                      {t.label}
-                    </button>
-                  ))}
-                </div>
-                {ackFilter !== "pending" && (
-                  <DateRangeFilter
-                    preset={dateRangePreset}
-                    onPresetChange={setDateRangePreset}
-                    customFrom={customFrom}
-                    customTo={customTo}
-                    onCustomFromChange={setCustomFrom}
-                    onCustomToChange={setCustomTo}
-                  />
-                )}
-              </div>
-            )}
+            <div className="relative flex-1 lg:max-w-xs">
+              <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search title, category, notes..."
+                className="w-full h-9 rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-neutral-800 dark:text-white"
+              />
+            </div>
           </div>
 
-          <div className="relative flex-1 lg:max-w-xs">
-            <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search employee, title, code..."
-              className="w-full h-9 rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-neutral-800 dark:text-white"
-            />
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-neutral-400 pt-1 border-t border-slate-100 dark:border-white/5">
+            <span>
+              Showing <strong className="text-slate-800 dark:text-neutral-200">{filteredMemos.length}</strong> of{" "}
+              <strong className="text-slate-800 dark:text-neutral-200">{memos.length}</strong> memo{memos.length === 1 ? "" : "s"}
+              {dateRangePreset !== "all" ? ` · ${dateBounds.label}` : ""}
+            </span>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                className="font-semibold text-blue-600 hover:underline dark:text-blue-400 cursor-pointer"
+              >
+                Clear filters
+              </button>
+            )}
           </div>
         </div>
 
@@ -777,164 +799,51 @@ export default function AdminMemosPage() {
           </div>
         )}
 
-        {/* VIEW 1: Summary by Employee */}
-        {viewTab === "summary" ? (
-          <div className="rounded-xl border border-slate-200 bg-white shadow-xs dark:border-white/10 dark:bg-neutral-900 overflow-hidden">
-            {loading ? (
-              <div className="p-12 text-center text-sm text-slate-500 dark:text-neutral-400">
-                Loading summary…
-              </div>
-            ) : (
-              <>
-                {/* Mobile Cards */}
-                <div className="md:hidden divide-y divide-slate-100 dark:divide-white/5">
-                  {filteredSummaries.map((emp) => (
-                    <div key={emp.employee_id} className="p-4 space-y-2.5">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <div className="font-semibold text-sm text-slate-900 dark:text-white">
-                            {emp.employee_name}
-                          </div>
-                          <div className="text-xs font-mono text-slate-500 dark:text-neutral-400">
-                            #{emp.biometric_id}
-                            {emp.department ? ` · ${emp.department}` : ""}
-                          </div>
-                        </div>
-                        <span className="font-mono text-sm font-bold text-slate-900 dark:text-white">
-                          {emp.total_memos} memo{emp.total_memos === 1 ? "" : "s"}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        {emp.latest_offense ? (
-                          <span
-                            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${offenseBadgeClass(
-                              emp.latest_offense
-                            )}`}
-                          >
-                            Latest: {emp.latest_offense}
-                          </span>
-                        ) : (
-                          <span className="text-xs text-slate-400">
-                            Clean record
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => openIssueModal(emp.employee_id)}
-                          className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 cursor-pointer"
-                        >
-                          + Issue Memo
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Desktop Table */}
-                <div className="hidden md:block overflow-x-auto">
-                  <table className="w-full text-left text-xs border-collapse">
-                    <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200 dark:bg-neutral-800/70 dark:text-neutral-400 dark:border-white/10">
-                      <tr>
-                        <th className="px-4 py-3">Employee</th>
-                        <th className="px-4 py-3">Total Memos</th>
-                        <th className="px-4 py-3">Latest Action / Offense</th>
-                        <th className="px-4 py-3">Pending Ack</th>
-                        <th className="px-4 py-3 text-right">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-white/5">
-                      {filteredSummaries.map((emp) => (
-                        <tr
-                          key={emp.employee_id}
-                          className="hover:bg-slate-50/80 dark:hover:bg-white/[0.02]"
-                        >
-                          <td className="px-4 py-3.5">
-                            <div className="font-semibold text-sm text-slate-900 dark:text-white">
-                              {emp.employee_name}
-                            </div>
-                            <div className="text-[11px] font-mono text-slate-500 dark:text-neutral-400">
-                              #{emp.biometric_id}
-                              {emp.department ? ` · ${emp.department}` : ""}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3.5 font-mono text-sm font-bold text-slate-900 dark:text-white">
-                            {emp.total_memos}
-                          </td>
-                          <td className="px-4 py-3.5">
-                            {emp.latest_offense ? (
-                              <span
-                                className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${offenseBadgeClass(
-                                  emp.latest_offense
-                                )}`}
-                              >
-                                {emp.latest_offense}
-                              </span>
-                            ) : (
-                              <span className="text-slate-400 dark:text-neutral-500">
-                                None (Clean)
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-4 py-3.5 font-mono">
-                            {emp.unacknowledged_memos > 0 ? (
-                              <span className="text-amber-600 dark:text-amber-400 font-semibold">
-                                {emp.unacknowledged_memos} pending
-                              </span>
-                            ) : (
-                              <span className="text-slate-400 dark:text-neutral-500">
-                                0
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-4 py-3.5 text-right">
-                            <button
-                              type="button"
-                              onClick={() => openIssueModal(emp.employee_id)}
-                              className="inline-flex items-center gap-1 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 transition cursor-pointer"
-                            >
-                              <Plus className="h-3.5 w-3.5" />
-                              <span>Create Memo</span>
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            )}
-          </div>
-        ) : (
-          /* VIEW 2: All Memos History */
-          <div className="rounded-xl border border-slate-200 bg-white shadow-xs dark:border-white/10 dark:bg-neutral-900 overflow-hidden">
-            {filteredMemos.length === 0 ? (
-              <div className="p-12 text-center space-y-2">
-                {ackFilter === "pending" && !searchQuery ? (
-                  <>
-                    <p className="text-sm font-semibold text-slate-800 dark:text-white">
-                      All memos acknowledged 🎉
-                    </p>
-                    <p className="text-xs text-slate-500 dark:text-neutral-400">
-                      No memos are waiting for employee acknowledgment.
-                    </p>
-                    {memos.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setAckFilter("all")}
-                        className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400 cursor-pointer"
-                      >
-                        <span>View memo history ({dateBounds.label}) →</span>
-                      </button>
-                    )}
-                  </>
-                ) : (
+        {/* Memo History */}
+        <div className="rounded-xl border border-slate-200 bg-white shadow-xs dark:border-white/10 dark:bg-neutral-900 overflow-hidden">
+          {loading ? (
+            <div className="p-12 text-center text-sm text-slate-500 dark:text-neutral-400">
+              Loading memo history…
+            </div>
+          ) : filteredMemos.length === 0 ? (
+            <div className="p-12 text-center space-y-2">
+              {ackFilter === "pending" && !searchQuery && employeeFilter === "all" && dateRangePreset === "all" ? (
+                <>
+                  <p className="text-sm font-semibold text-slate-800 dark:text-white">
+                    All memos acknowledged 🎉
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-neutral-400">
+                    No memos are waiting for employee signature.
+                  </p>
+                  {memos.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setAckFilter("all")}
+                      className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400 cursor-pointer"
+                    >
+                      <span>View all memos →</span>
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
                   <p className="text-sm text-slate-500 dark:text-neutral-400">
                     No matching memos found for this filter.
                   </p>
-                )}
-              </div>
-            ) : (
-              <>
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      onClick={clearAllFilters}
+                      className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400 cursor-pointer"
+                    >
+                      <span>Clear filters</span>
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          ) : (
+            <>
               <div className="divide-y divide-slate-100 dark:divide-white/5">
                 {displayedMemos.map((memo) => (
                   <div
@@ -985,11 +894,13 @@ export default function AdminMemosPage() {
                       {memo.acknowledged_at ? (
                         <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-400">
                           <CheckCircle2 className="h-3 w-3" />
-                          Acknowledged
+                          {memo.acknowledged_signature_data_url
+                            ? "Signed"
+                            : "Acknowledged"}
                         </span>
                       ) : (
                         <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-400">
-                          Pending Ack
+                          Pending Signature
                         </span>
                       )}
 
@@ -1036,10 +947,9 @@ export default function AdminMemosPage() {
                   </button>
                 </div>
               )}
-              </>
-            )}
-          </div>
-        )}
+            </>
+          )}
+        </div>
       </div>
 
       {/* Modal: Official Memo Generator (1:1 Google Form + Handbook Matrix + Gemini Crafter) */}
