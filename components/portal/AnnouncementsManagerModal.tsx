@@ -29,6 +29,7 @@ import { useToast } from "@/components/ui/ToastProvider";
 interface AnnouncementsManagerModalProps {
   open: boolean;
   onClose: () => void;
+  onChanged?: () => void;
 }
 
 interface ActiveEmployeeOption {
@@ -41,6 +42,7 @@ interface ActiveEmployeeOption {
 export default function AnnouncementsManagerModal({
   open,
   onClose,
+  onChanged,
 }: AnnouncementsManagerModalProps) {
   const toast = useToast();
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -66,6 +68,7 @@ export default function AnnouncementsManagerModal({
 
   const [tone, setTone] = useState<AnnouncementTone>("info");
   const [showAsPopup, setShowAsPopup] = useState(false);
+  const [isPinned, setIsPinned] = useState(false);
   const [expiresAt, setExpiresAt] = useState("");
   const [audienceMode, setAudienceMode] = useState<"all" | "specific">("all");
   const [selectedEmpIds, setSelectedEmpIds] = useState<string[]>([]);
@@ -338,6 +341,7 @@ export default function AnnouncementsManagerModal({
       formData.append("message", message.trim());
       formData.append("tone", tone);
       formData.append("show_as_popup", String(showAsPopup));
+      formData.append("is_pinned", String(isPinned));
       if (expiresAt) formData.append("expires_at", expiresAt);
       if (audienceMode === "specific" && selectedEmpIds.length > 0) {
         formData.append("target_employee_ids", JSON.stringify(selectedEmpIds));
@@ -358,6 +362,8 @@ export default function AnnouncementsManagerModal({
       );
       setTitle("");
       setMessage("");
+      setIsPinned(false);
+      onChanged?.();
       setPreviewMode(false);
       setShowLinkBox(false);
       setTone("info");
@@ -770,15 +776,27 @@ export default function AnnouncementsManagerModal({
             </div>
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-neutral-200 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={showAsPopup}
-                  onChange={(e) => setShowAsPopup(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
-                />
-                <span>Also show as a login pop-up</span>
-              </label>
+              <div className="flex flex-wrap items-center gap-4">
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-neutral-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isPinned}
+                    onChange={(e) => setIsPinned(e.target.checked)}
+                    className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600"
+                  />
+                  <span>Pin to top of feed</span>
+                </label>
+
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-neutral-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showAsPopup}
+                    onChange={(e) => setShowAsPopup(e.target.checked)}
+                    className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                  />
+                  <span>Also show as a login pop-up</span>
+                </label>
+              </div>
 
               <label className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:bg-neutral-900 dark:text-neutral-200 cursor-pointer">
                 <ImagePlus className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />

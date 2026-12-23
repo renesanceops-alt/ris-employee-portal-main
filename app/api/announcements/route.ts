@@ -192,6 +192,7 @@ export async function GET() {
           tone: normalizeTone(row.tone),
           show_as_popup: Boolean(row.show_as_popup),
           is_active: Boolean(row.is_active),
+          is_pinned: Boolean(row.is_pinned),
           expires_at: row.expires_at ? String(row.expires_at).slice(0, 10) : null,
           target_employee_ids: targets.length > 0 ? targets : null,
           ...(session.role === "admin" && targets.length > 0
@@ -210,6 +211,12 @@ export async function GET() {
         };
       })
     );
+
+    enriched.sort((a, b) => {
+      const pinDiff = (b.is_pinned ? 1 : 0) - (a.is_pinned ? 1 : 0);
+      if (pinDiff !== 0) return pinDiff;
+      return b.created_at.localeCompare(a.created_at);
+    });
 
     return NextResponse.json({
       announcements: enriched,
@@ -250,6 +257,7 @@ export async function POST(request: Request) {
     let message = "";
     let tone: AnnouncementTone = "info";
     let showAsPopup = false;
+    let isPinned = false;
     let expiresAt: string | null = null;
     let targetEmployeeIds: string[] | null = null;
     let imageFile: File | null = null;
@@ -261,6 +269,8 @@ export async function POST(request: Request) {
       tone = normalizeTone(formData.get("tone"));
       showAsPopup =
         String(formData.get("show_as_popup") || "").toLowerCase() === "true";
+      isPinned =
+        String(formData.get("is_pinned") || "").toLowerCase() === "true";
       const rawExp = String(formData.get("expires_at") || "").trim();
       expiresAt = /^\d{4}-\d{2}-\d{2}$/.test(rawExp) ? rawExp : null;
       const rawTargets = String(formData.get("target_employee_ids") || "").trim();
@@ -286,6 +296,7 @@ export async function POST(request: Request) {
       message = String(body.message || "").trim();
       tone = normalizeTone(body.tone);
       showAsPopup = Boolean(body.show_as_popup);
+      isPinned = Boolean(body.is_pinned);
       const rawExp = String(body.expires_at || "").trim();
       expiresAt = /^\d{4}-\d{2}-\d{2}$/.test(rawExp) ? rawExp : null;
       if (Array.isArray(body.target_employee_ids) && body.target_employee_ids.length > 0) {
@@ -354,6 +365,7 @@ export async function POST(request: Request) {
       image_path: imagePath,
       tone,
       show_as_popup: showAsPopup,
+      is_pinned: isPinned,
       is_active: true,
       expires_at: expiresAt,
       target_employee_ids: targetEmployeeIds,
@@ -365,6 +377,17 @@ export async function POST(request: Request) {
       .insert(insertPayload)
       .select("*")
       .single();
+
+    if (insErr && insErr.message.toLowerCase().includes("is_pinned")) {
+      delete insertPayload.is_pinned;
+      const retry = await supabase
+        .from("portal_announcements")
+        .insert(insertPayload)
+        .select("*")
+        .single();
+      created = retry.data;
+      insErr = retry.error;
+    }
 
     if (
       insErr &&

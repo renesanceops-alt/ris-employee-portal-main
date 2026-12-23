@@ -1,21 +1,21 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import {
   BarChart3,
-  CalendarOff,
-  Clock,
+  ChevronDown,
+  ClipboardList,
   FileWarning,
   Home,
   KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
-  MessageSquarePlus,
   Moon,
+  Newspaper,
   Receipt,
   ShieldCheck,
   Sun,
@@ -38,6 +38,7 @@ import { BRANDING, DEMO_ACCOUNTS, IS_DEMO_MODE } from "@/lib/branding";
 
 export type ActiveMiniApp =
   | "hub"
+  | "community"
   | "analytics"
   | "overtime"
   | "absences"
@@ -58,56 +59,210 @@ interface PortalShellProps {
   children: React.ReactNode;
 }
 
-function ThemeToggleButton({ compact = false }: { compact?: boolean }) {
+function AccountDropdown({
+  variant,
+  session,
+  showProfileLink = false,
+  activeProfile = false,
+  onChangePassword,
+  onLogout,
+  onNavigate,
+}: {
+  variant: "topbar" | "sidebar";
+  session: PortalSession | null;
+  showProfileLink?: boolean;
+  activeProfile?: boolean;
+  onChangePassword: () => void;
+  onLogout: () => void;
+  onNavigate?: () => void;
+}) {
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  if (!mounted) {
-    return (
-      <div
-        className={
-          compact
-            ? "h-9 w-9 rounded-lg border border-slate-200 dark:border-white/10"
-            : "h-9 w-full rounded-lg border border-slate-200 dark:border-white/10"
-        }
-      />
-    );
-  }
+  useEffect(() => {
+    if (!open) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
 
-  const isDark = resolvedTheme === "dark";
-
-  if (compact) {
-    return (
-      <button
-        type="button"
-        onClick={() => setTheme(isDark ? "light" : "dark")}
-        className="inline-flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:border-white/10 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700 dark:hover:text-white transition cursor-pointer"
-        title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
-        aria-label="Toggle theme"
-      >
-        {isDark ? <Sun className="h-5 w-5 sm:h-4 sm:w-4" /> : <Moon className="h-5 w-5 sm:h-4 sm:w-4" />}
-      </button>
-    );
-  }
+  const isDark = mounted && resolvedTheme === "dark";
+  const displayName = session?.displayName || (variant === "sidebar" ? "Admin" : "Account");
+  const subtitle =
+    variant === "sidebar"
+      ? session?.email || ""
+      : session?.employee?.biometric_id
+        ? `ID #${session.employee.biometric_id}`
+        : session?.email || "";
 
   return (
-    <button
-      type="button"
-      onClick={() => setTheme(isDark ? "light" : "dark")}
-      className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-neutral-800/80 dark:text-neutral-300 dark:hover:bg-neutral-800 transition cursor-pointer"
-    >
-      <span className="inline-flex items-center gap-2">
-        {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-        <span>{isDark ? "Light Mode" : "Dark Mode"}</span>
-      </span>
-      <span className="text-[11px] text-slate-400 dark:text-neutral-500">
-        {isDark ? "Dark" : "Light"}
-      </span>
-    </button>
+    <div ref={rootRef} className="relative">
+      {variant === "sidebar" ? (
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          aria-haspopup="menu"
+          className="flex w-full items-center justify-between gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left hover:bg-slate-100 dark:border-white/10 dark:bg-neutral-800/70 dark:hover:bg-neutral-800 transition cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-400">
+              <ShieldCheck className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="truncate text-xs font-semibold text-slate-900 dark:text-white">
+                {displayName}
+              </div>
+              {subtitle && (
+                <div className="truncate text-[11px] text-slate-500 dark:text-neutral-400">
+                  {subtitle}
+                </div>
+              )}
+            </div>
+          </div>
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${
+              open ? "rotate-180" : ""
+            }`}
+          />
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          aria-haspopup="menu"
+          className={`inline-flex h-10 md:h-9 items-center gap-2 rounded-lg border px-2.5 sm:px-3 transition cursor-pointer ${
+            open || activeProfile
+              ? "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-500/40 dark:bg-blue-500/15 dark:text-blue-300"
+              : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
+          }`}
+          title="Account & Settings"
+        >
+          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-100 text-blue-700 dark:bg-blue-500/25 dark:text-blue-300 shrink-0">
+            <User className="h-3.5 w-3.5" />
+          </span>
+          <span className="hidden sm:inline text-xs font-semibold max-w-[130px] truncate">
+            {displayName}
+          </span>
+          <ChevronDown
+            className={`h-3.5 w-3.5 text-slate-400 transition-transform ${
+              open ? "rotate-180" : ""
+            }`}
+          />
+        </button>
+      )}
+
+      {open && (
+        <div
+          role="menu"
+          className={`absolute z-50 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-white/15 dark:bg-[#1B1B22] ${
+            variant === "sidebar"
+              ? "bottom-full left-0 right-0 w-full mb-2"
+              : "right-0 top-full mt-2"
+          }`}
+        >
+          {variant === "topbar" && (
+            <div className="px-2.5 py-2 border-b border-slate-100 dark:border-white/10 mb-1">
+              <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                {displayName}
+              </div>
+              {subtitle && (
+                <div className="text-[11px] text-slate-500 dark:text-neutral-400 truncate">
+                  {subtitle}
+                </div>
+              )}
+            </div>
+          )}
+
+          {showProfileLink && (
+            <Link
+              href="/profile"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                onNavigate?.();
+              }}
+              className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition ${
+                activeProfile
+                  ? "bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300"
+                  : "text-slate-700 hover:bg-slate-100 dark:text-neutral-200 dark:hover:bg-white/10"
+              }`}
+            >
+              <User className="h-4 w-4 text-slate-400" />
+              <span>My Profile</span>
+            </Link>
+          )}
+
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              if (!mounted) return;
+              setTheme(isDark ? "light" : "dark");
+            }}
+            className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:text-neutral-200 dark:hover:bg-white/10 transition cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-2.5">
+              {isDark ? (
+                <Sun className="h-4 w-4 text-amber-400" />
+              ) : (
+                <Moon className="h-4 w-4 text-slate-400" />
+              )}
+              <span>{isDark ? "Light Mode" : "Dark Mode"}</span>
+            </span>
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400 dark:text-neutral-500">
+              {isDark ? "Dark" : "Light"}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              onChangePassword();
+            }}
+            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:text-neutral-200 dark:hover:bg-white/10 transition cursor-pointer"
+          >
+            <KeyRound className="h-4 w-4 text-slate-400" />
+            <span>Change Password</span>
+          </button>
+
+          <div className="my-1 border-t border-slate-100 dark:border-white/10" />
+
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              onLogout();
+            }}
+            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/15 transition cursor-pointer"
+          >
+            <LogOut className="h-4 w-4" />
+            <span>Sign Out</span>
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -374,65 +529,76 @@ export default function PortalShell({
   ) : null;
 
   // =========================================================================
-  // ADMIN VIEW SHELL: Clean Left Sidebar + Top Utility Bar
+  // ADMIN VIEW SHELL: Clean Left Sidebar + Consolidated Navigation
   // =========================================================================
   if (role === "admin") {
-    const adminLinks = [
+    const combinedRequestsBadge = pendingCount + pendingAbsenceCount;
+    const adminGroups = [
       {
-        id: "hub" as const,
-        label: "Dashboard",
-        href: "/portal",
-        icon: LayoutDashboard,
-        badge: 0,
+        title: "Daily",
+        items: [
+          {
+            id: "hub",
+            label: "Dashboard",
+            href: "/portal",
+            icon: LayoutDashboard,
+            badge: 0,
+            isActive: activeApp === "hub",
+          },
+          {
+            id: "community",
+            label: "Community",
+            href: "/community/admin",
+            icon: Newspaper,
+            badge: 0,
+            isActive: activeApp === "community" || activeApp === "suggestions",
+          },
+          {
+            id: "requests",
+            label: "Requests",
+            href: "/overtime/admin",
+            icon: ClipboardList,
+            badge: combinedRequestsBadge,
+            isActive: activeApp === "overtime" || activeApp === "absences",
+          },
+          {
+            id: "memos",
+            label: "Memos",
+            href: "/memos/admin",
+            icon: FileWarning,
+            badge: unacknowledgedMemosCount,
+            isActive: activeApp === "memos",
+          },
+        ],
       },
       {
-        id: "analytics" as const,
-        label: "Analytics",
-        href: "/analytics",
-        icon: BarChart3,
-        badge: 0,
-      },
-      {
-        id: "overtime" as const,
-        label: "Overtime Approvals",
-        href: "/overtime/admin",
-        icon: Clock,
-        badge: pendingCount,
-      },
-      {
-        id: "absences" as const,
-        label: "Absence Approvals",
-        href: "/absences/admin",
-        icon: CalendarOff,
-        badge: pendingAbsenceCount,
-      },
-      {
-        id: "memos" as const,
-        label: "Memos",
-        href: "/memos/admin",
-        icon: FileWarning,
-        badge: unacknowledgedMemosCount,
-      },
-      {
-        id: "payroll" as const,
-        label: "Payroll",
-        href: "/payroll/upload",
-        icon: Receipt,
-        badge: 0,
-      },
-      {
-        id: "employees" as const,
-        label: "Employees",
-        href: "/employees/admin",
-        icon: Users,
-        badge: 0,
-      },
-      {
-        id: "suggestions" as const,
-        label: "Suggestion Box",
-        href: "/suggestions/admin",
-        icon: MessageSquarePlus,
-        badge: 0,
+        title: "Management",
+        items: [
+          {
+            id: "employees",
+            label: "Employees",
+            href: "/employees/admin",
+            icon: Users,
+            badge: 0,
+            isActive: activeApp === "employees",
+          },
+          {
+            id: "payroll",
+            label: "Payroll",
+            href: "/payroll/upload",
+            icon: Receipt,
+            badge: 0,
+            isActive: activeApp === "payroll",
+          },
+          {
+            id: "analytics",
+            label: "Analytics",
+            href: "/analytics",
+            icon: BarChart3,
+            badge: 0,
+            isActive: activeApp === "analytics",
+          },
+        ],
       },
     ];
 
@@ -465,82 +631,54 @@ export default function PortalShell({
         </div>
 
         {/* Navigation Links */}
-        <div className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
-          <div>
-            <p className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-neutral-500">
-              Workspace
-            </p>
-            <nav className="space-y-1">
-              {adminLinks.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeApp === item.id;
-                return (
-                  <Link
-                    key={item.id}
-                    href={item.href}
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={`flex items-center justify-between rounded-lg px-3.5 py-3 lg:px-3 lg:py-2.5 text-base lg:text-sm font-medium transition ${
-                      isActive
-                        ? "bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-400"
-                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-neutral-400 dark:hover:bg-white/5 dark:hover:text-white"
-                    }`}
-                  >
-                    <span className="flex items-center gap-3 lg:gap-2.5">
-                      <Icon className="h-5 w-5 lg:h-4 lg:w-4 shrink-0" />
-                      <span>{item.label}</span>
-                    </span>
-                    {item.badge > 0 && (
-                      <span className="inline-flex min-w-[20px] items-center justify-center rounded-full bg-blue-600 px-1.5 py-0.5 text-[11px] font-semibold text-white">
-                        {item.badge}
+        <div className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+          {adminGroups.map((group) => (
+            <div key={group.title}>
+              <p className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-neutral-500">
+                {group.title}
+              </p>
+              <nav className="space-y-1">
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.id}
+                      href={item.href}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={`flex items-center justify-between rounded-lg px-3.5 py-2.5 lg:px-3 lg:py-2 text-sm font-medium transition ${
+                        item.isActive
+                          ? "bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-400"
+                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-neutral-400 dark:hover:bg-white/5 dark:hover:text-white"
+                      }`}
+                    >
+                      <span className="flex items-center gap-3 lg:gap-2.5">
+                        <Icon className="h-4 w-4 shrink-0" />
+                        <span>{item.label}</span>
                       </span>
-                    )}
-                  </Link>
-                );
-              })}
-            </nav>
-          </div>
+                      {item.badge > 0 && (
+                        <span className="inline-flex min-w-[20px] items-center justify-center rounded-full bg-blue-600 px-1.5 py-0.5 text-[11px] font-semibold text-white">
+                          {item.badge}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </nav>
+            </div>
+          ))}
         </div>
 
-        {/* Sidebar Footer */}
-        <div className="border-t border-slate-200 dark:border-white/10 p-3 space-y-2.5">
-          <ThemeToggleButton />
-
-          {session && (
-            <div className="flex items-center gap-2.5 rounded-lg bg-slate-50 dark:bg-neutral-800/60 px-3 py-2">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-400">
-                <ShieldCheck className="h-4 w-4" />
-              </div>
-              <div className="min-w-0">
-                <div className="truncate text-xs font-semibold text-slate-900 dark:text-white">
-                  {session.displayName}
-                </div>
-                <div className="truncate text-[11px] text-slate-500 dark:text-neutral-400">
-                  {session.email}
-                </div>
-              </div>
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={() => {
+        {/* Sidebar Footer: Consolidated Account & Settings Menu */}
+        <div className="border-t border-slate-200 dark:border-white/10 p-3">
+          <AccountDropdown
+            variant="sidebar"
+            session={session}
+            onChangePassword={() => {
               setMobileMenuOpen(false);
               setPasswordModalOpen(true);
             }}
-            className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:border-white/10 dark:bg-neutral-800/80 dark:text-neutral-300 dark:hover:bg-neutral-700 dark:hover:text-white transition cursor-pointer"
-          >
-            <KeyRound className="h-3.5 w-3.5" />
-            <span>Change Password</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:border-white/10 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700 dark:hover:text-white transition cursor-pointer"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            <span>Sign Out</span>
-          </button>
+            onLogout={handleLogout}
+          />
         </div>
       </div>
     );
@@ -587,7 +725,12 @@ export default function PortalShell({
                 </span>
               </Link>
             </div>
-            <ThemeToggleButton compact />
+            <AccountDropdown
+              variant="topbar"
+              session={session}
+              onChangePassword={() => setPasswordModalOpen(true)}
+              onLogout={handleLogout}
+            />
           </header>
 
           <main
@@ -608,48 +751,45 @@ export default function PortalShell({
   }
 
   // =========================================================================
-  // EMPLOYEE VIEW SHELL: Clean, Calm Top Navigation Bar
+  // EMPLOYEE VIEW SHELL: Clean 4-Tab Navigation + Single Account Menu
   // =========================================================================
+  const empRequestsBadge = pendingCount + pendingAbsenceCount;
   const empLinks = [
     {
-      id: "hub" as const,
+      id: "hub",
       label: "Home",
       mobileLabel: "Home",
       href: "/portal",
       icon: Home,
       badge: 0,
+      isActive: activeApp === "hub",
     },
     {
-      id: "overtime" as const,
-      label: "Overtime",
-      mobileLabel: "OT",
+      id: "requests",
+      label: "Requests",
+      mobileLabel: "Requests",
       href: "/overtime",
-      icon: Clock,
-      badge: pendingCount,
+      icon: ClipboardList,
+      badge: empRequestsBadge,
+      isActive: activeApp === "overtime" || activeApp === "absences",
     },
     {
-      id: "absences" as const,
-      label: "Absences",
-      mobileLabel: "Absence",
-      href: "/absences",
-      icon: CalendarOff,
-      badge: pendingAbsenceCount,
-    },
-    {
-      id: "memos" as const,
+      id: "memos",
       label: "Memos",
       mobileLabel: "Memos",
       href: "/memos",
       icon: FileWarning,
       badge: unacknowledgedMemosCount,
+      isActive: activeApp === "memos",
     },
     {
-      id: "payroll" as const,
+      id: "payroll",
       label: "Payslips",
       mobileLabel: "Payslips",
       href: "/my-payslips",
       icon: Receipt,
       badge: 0,
+      isActive: activeApp === "payroll",
     },
   ];
 
@@ -673,13 +813,12 @@ export default function PortalShell({
           >
             {empLinks.map((item) => {
               const Icon = item.icon;
-              const isActive = activeApp === item.id;
               return (
                 <Link
                   key={item.id}
                   href={item.href}
                   className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition ${
-                    isActive
+                    item.isActive
                       ? "bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-400"
                       : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-neutral-400 dark:hover:bg-white/5 dark:hover:text-white"
                   }`}
@@ -696,66 +835,16 @@ export default function PortalShell({
             })}
           </nav>
 
-          {/* Right: Theme Toggle, Change Password, Employee Chip, Logout */}
-          <div className="flex items-center gap-2 shrink-0">
-            <ThemeToggleButton compact />
-
-            <button
-              type="button"
-              onClick={() => setPasswordModalOpen(true)}
-              className="inline-flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:border-white/10 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700 dark:hover:text-white transition cursor-pointer"
-              title="Change Password"
-              aria-label="Change Password"
-            >
-              <KeyRound className="h-4 w-4" />
-            </button>
-
-            <Link
-              href="/profile"
-              className={`inline-flex lg:hidden h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-lg border transition ${
-                activeApp === "profile"
-                  ? "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-500/40 dark:bg-blue-500/15 dark:text-blue-400"
-                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:border-white/10 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700 dark:hover:text-white"
-              }`}
-              title="My Profile"
-              aria-label="My Profile"
-            >
-              <User className="h-4 w-4" />
-            </Link>
-
-            {session && (
-              <Link
-                href="/profile"
-                className={`hidden lg:flex items-center gap-2 rounded-lg border px-3 py-1.5 transition ${
-                  activeApp === "profile"
-                    ? "border-blue-300 bg-blue-50 dark:border-blue-500/40 dark:bg-blue-500/15"
-                    : "border-slate-200 bg-slate-50 hover:border-blue-300 hover:bg-blue-50/40 dark:border-white/10 dark:bg-neutral-800/70 dark:hover:border-blue-500/40"
-                }`}
-                title="Open My Profile"
-              >
-                <User className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-                <div className="leading-tight">
-                  <div className="text-xs font-semibold text-slate-900 dark:text-white max-w-[130px] truncate">
-                    {session.displayName}
-                  </div>
-                  {session.employee?.biometric_id && (
-                    <div className="text-[10px] text-slate-500 dark:text-neutral-400">
-                      ID #{session.employee.biometric_id} · Profile
-                    </div>
-                  )}
-                </div>
-              </Link>
-            )}
-
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="inline-flex h-10 md:h-9 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-sm md:text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:border-white/10 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700 dark:hover:text-white transition cursor-pointer"
-              title="Sign Out"
-            >
-              <LogOut className="h-4 w-4 md:h-3.5 md:w-3.5" />
-              <span className="hidden md:inline">Sign Out</span>
-            </button>
+          {/* Right: Single Consolidated Account & Settings Dropdown */}
+          <div className="flex items-center shrink-0">
+            <AccountDropdown
+              variant="topbar"
+              session={session}
+              showProfileLink
+              activeProfile={activeApp === "profile"}
+              onChangePassword={() => setPasswordModalOpen(true)}
+              onLogout={handleLogout}
+            />
           </div>
         </div>
       </header>
@@ -769,21 +858,20 @@ export default function PortalShell({
         aria-label="Mobile bottom navigation"
         className="fixed bottom-0 inset-x-0 z-30 md:hidden border-t border-slate-200 bg-white/95 backdrop-blur-md dark:border-white/10 dark:bg-neutral-900/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(15,23,42,0.06)] dark:shadow-[0_-4px_16px_rgba(0,0,0,0.4)] print:hidden"
       >
-        <div className="grid grid-cols-5 h-16">
+        <div className="grid grid-cols-4 h-16">
           {empLinks.map((item) => {
             const Icon = item.icon;
-            const isActive = activeApp === item.id;
             return (
               <Link
                 key={item.id}
                 href={item.href}
                 className={`relative flex flex-col items-center justify-center gap-1 px-1 transition ${
-                  isActive
+                  item.isActive
                     ? "text-blue-600 dark:text-blue-400"
                     : "text-slate-500 hover:text-slate-900 dark:text-neutral-400 dark:hover:text-white"
                 }`}
               >
-                {isActive && (
+                {item.isActive && (
                   <span className="absolute top-0 inset-x-3 h-0.5 rounded-full bg-blue-600 dark:bg-blue-400" />
                 )}
                 <span className="relative">

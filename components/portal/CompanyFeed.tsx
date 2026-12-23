@@ -1,10 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
+  EyeOff,
   Megaphone,
   MessageCircle,
   MessageSquarePlus,
+  Pin,
+  PinOff,
   Send,
   Sparkles,
   Trash2,
@@ -12,6 +15,7 @@ import {
 import {
   FEED_EMOJIS,
   type AnnouncementCommentItem,
+  type AnnouncementReactionSummary,
   type PortalAnnouncement,
 } from "@/lib/announcement-types";
 import FormattedAnnouncementMessage from "@/components/portal/FormattedAnnouncementMessage";
@@ -22,9 +26,60 @@ interface CompanyFeedProps {
   posts: PortalAnnouncement[];
   onPostsChange: React.Dispatch<React.SetStateAction<PortalAnnouncement[]>>;
   greetingName: string;
-  onOpenSuggestionBox: () => void;
+  onOpenSuggestionBox?: () => void;
   canCreatePost?: boolean;
   onOpenCreatePost?: () => void;
+  isAdmin?: boolean;
+  hideHeader?: boolean;
+}
+
+function computeOptimisticReactions(
+  currentReactions: AnnouncementReactionSummary[],
+  prevEmoji: string | null,
+  clickedEmoji: string,
+  actorLabel: string
+): { reactions: AnnouncementReactionSummary[]; my_reaction: string | null } {
+  const nextEmoji = prevEmoji === clickedEmoji ? null : clickedEmoji;
+  const map = new Map<string, { count: number; reactors: string[] }>();
+
+  for (const r of currentReactions) {
+    map.set(r.emoji, { count: r.count, reactors: [...r.reactors] });
+  }
+
+  if (prevEmoji && map.has(prevEmoji)) {
+    const entry = map.get(prevEmoji)!;
+    const nextCount = Math.max(0, entry.count - 1);
+    const idx = entry.reactors.indexOf(actorLabel);
+    if (idx !== -1) entry.reactors.splice(idx, 1);
+    if (nextCount === 0) {
+      map.delete(prevEmoji);
+    } else {
+      map.set(prevEmoji, { count: nextCount, reactors: entry.reactors });
+    }
+  }
+
+  if (nextEmoji) {
+    const entry = map.get(nextEmoji);
+    if (entry) {
+      map.set(nextEmoji, {
+        count: entry.count + 1,
+        reactors: entry.reactors.includes(actorLabel)
+          ? entry.reactors
+          : [...entry.reactors, actorLabel],
+      });
+    } else {
+      map.set(nextEmoji, { count: 1, reactors: [actorLabel] });
+    }
+  }
+
+  return {
+    my_reaction: nextEmoji,
+    reactions: Array.from(map.entries()).map(([emoji, v]) => ({
+      emoji,
+      count: v.count,
+      reactors: v.reactors,
+    })),
+  };
 }
 
 function formatPostTime(iso: string): string {
@@ -80,17 +135,46 @@ export default function CompanyFeed({
   onOpenSuggestionBox,
   canCreatePost = false,
   onOpenCreatePost,
+  isAdmin = false,
+  hideHeader = false,
 }: CompanyFeedProps) {
   const toast = useToast();
-  const [reactingId, setReactingId] = useState<string | null>(null);
+  const reactionSeqRef = useRef<Record<string, number>>({});
   const [openCommentsIds, setOpenCommentsIds] = useState<Record<string, boolean>>({});
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
   const [postingCommentId, setPostingCommentId] = useState<string | null>(null);
   const [deletingCommentId, setDeletingCommentId] = useState<string | null>(null);
+  const [pinningId, setPinningId] = useState<string | null>(null);
+  const [deletingPostId, setDeletingPostId] = useState<string | null>(null);
 
   const handleReact = async (postId: string, emoji: string) => {
-    if (reactingId === postId) return;
-    setReactingId(postId);
+    const seq = (reactionSeqRef.current[postId] || 0) + 1;
+    reactionSeqRef.current[postId] = seq;
+
+    const target = posts.find((p) => p.id === postId);
+    const previousReactions = target?.reactions || [];
+    const previousMyReaction = target?.my_reaction ?? null;
+
+    // 1. Instant optimistic UI update (0ms perceived latency)
+    const optimistic = computeOptimisticReactions(
+      previousReactions,
+      previousMyReaction,
+      emoji,
+      greetingName || "You"
+    );
+    onPostsChange((prev) =>
+      prev.map((p) =>
+        p.id === postId
+          ? {
+              ...p,
+              reactions: optimistic.reactions,
+              my_reaction: optimistic.my_reaction,
+            }
+          : p
+      )
+    );
+
+    // 2. Sync with server in background
     try {
       const res = await fetch(`/api/announcements/${postId}/reactions`, {
         method: "POST",
@@ -99,6 +183,9 @@ export default function CompanyFeed({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to react.");
+
+      // Ignore stale responses if the user clicked another emoji meanwhile
+      if (reactionSeqRef.current[postId] !== seq) return;
 
       onPostsChange((prev) =>
         prev.map((p) =>
@@ -112,9 +199,83 @@ export default function CompanyFeed({
         )
       );
     } catch (err: unknown) {
+      if (reactionSeqRef.current[postId] === seq) {
+        onPostsChange((prev) =>
+          prev.map((p) =>
+            p.id === postId
+              ? {
+                  ...p,
+                  reactions: previousReactions,
+                  my_reaction: previousMyReaction,
+                }
+              : p
+          )
+        );
+      }
       toast.error(err instanceof Error ? err.message : "Failed to save reaction.");
+    }
+  };
+
+  const handleTogglePin = async (post: PortalAnnouncement) => {
+    if (pinningId === post.id) return;
+    const nextPinned = !post.is_pinned;
+    setPinningId(post.id);
+
+    // Optimistic update + re-sort pinned to top
+    onPostsChange((prev) => {
+      const updated = prev.map((p) =>
+        p.id === post.id ? { ...p, is_pinned: nextPinned } : p
+      );
+      return updated.sort((a, b) => {
+        const pinDiff = (b.is_pinned ? 1 : 0) - (a.is_pinned ? 1 : 0);
+        if (pinDiff !== 0) return pinDiff;
+        return b.created_at.localeCompare(a.created_at);
+      });
+    });
+
+    try {
+      const res = await fetch(`/api/announcements/${post.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ is_pinned: nextPinned }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to update pin.");
+      toast.success(nextPinned ? "Post pinned to top." : "Post unpinned.");
+    } catch (err: unknown) {
+      // Roll back
+      onPostsChange((prev) => {
+        const reverted = prev.map((p) =>
+          p.id === post.id ? { ...p, is_pinned: !nextPinned } : p
+        );
+        return reverted.sort((a, b) => {
+          const pinDiff = (b.is_pinned ? 1 : 0) - (a.is_pinned ? 1 : 0);
+          if (pinDiff !== 0) return pinDiff;
+          return b.created_at.localeCompare(a.created_at);
+        });
+      });
+      toast.error(err instanceof Error ? err.message : "Failed to update pin.");
     } finally {
-      setReactingId(null);
+      setPinningId(null);
+    }
+  };
+
+  const handleDeletePost = async (post: PortalAnnouncement) => {
+    if (deletingPostId === post.id) return;
+    if (!window.confirm(`Delete post "${post.title}" permanently?`)) return;
+    setDeletingPostId(post.id);
+    try {
+      const res = await fetch(`/api/announcements/${post.id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to delete post.");
+      onPostsChange((prev) => prev.filter((p) => p.id !== post.id));
+      toast.success("Post deleted.");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to delete post.");
+    } finally {
+      setDeletingPostId(null);
     }
   };
 
@@ -183,36 +344,40 @@ export default function CompanyFeed({
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       {/* Top Feed Header + Suggestion Box Action */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs dark:border-white/10 dark:bg-[#141418] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-            Hi, {greetingName}
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-neutral-400 mt-0.5">
-            Company updates, announcements, and team discussions.
-          </p>
+      {!hideHeader && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs dark:border-white/10 dark:bg-[#141418] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+              Hi, {greetingName}
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-neutral-400 mt-0.5">
+              Company updates, announcements, and team discussions.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {canCreatePost && onOpenCreatePost && (
+              <button
+                type="button"
+                onClick={onOpenCreatePost}
+                className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 text-xs font-semibold text-white hover:bg-blue-700 transition cursor-pointer"
+              >
+                <Megaphone className="h-3.5 w-3.5" />
+                <span>New Post</span>
+              </button>
+            )}
+            {onOpenSuggestionBox && (
+              <button
+                type="button"
+                onClick={onOpenSuggestionBox}
+                className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 dark:border-blue-500/30 dark:bg-blue-500/15 dark:text-blue-300 dark:hover:bg-blue-500/25 transition cursor-pointer"
+              >
+                <MessageSquarePlus className="h-4 w-4" />
+                <span>Suggestion Box</span>
+              </button>
+            )}
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {canCreatePost && onOpenCreatePost && (
-            <button
-              type="button"
-              onClick={onOpenCreatePost}
-              className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 text-xs font-semibold text-white hover:bg-blue-700 transition cursor-pointer"
-            >
-              <Megaphone className="h-3.5 w-3.5" />
-              <span>New Post</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onOpenSuggestionBox}
-            className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 dark:border-blue-500/30 dark:bg-blue-500/15 dark:text-blue-300 dark:hover:bg-blue-500/25 transition cursor-pointer"
-          >
-            <MessageSquarePlus className="h-4 w-4" />
-            <span>Suggestion Box</span>
-          </button>
-        </div>
-      </div>
+      )}
 
       {/* Feed Posts */}
       {posts.length === 0 ? (
@@ -251,17 +416,75 @@ export default function CompanyFeed({
                         <span className="text-sm font-bold text-slate-900 dark:text-white truncate">
                           {BRANDING.companyShort} Management
                         </span>
+                        {post.is_pinned && (
+                          <span className="inline-flex items-center gap-0.5 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300">
+                            <Pin className="h-2.5 w-2.5" />
+                            Pinned
+                          </span>
+                        )}
                         <span
                           className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${tm.badge}`}
                         >
                           {tm.label}
                         </span>
+                        {isAdmin && !post.is_active && (
+                          <span className="inline-flex items-center gap-0.5 rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-600 dark:border-white/10 dark:bg-neutral-800 dark:text-neutral-400">
+                            <EyeOff className="h-2.5 w-2.5" />
+                            Hidden
+                          </span>
+                        )}
                       </div>
                       <div className="text-[11px] text-slate-500 dark:text-neutral-400">
                         {formatPostTime(post.created_at)}
+                        {isAdmin &&
+                          post.target_employee_names &&
+                          post.target_employee_names.length > 0 && (
+                            <span>
+                              {" "}
+                              · Targeted to {post.target_employee_names.length}{" "}
+                              staff
+                            </span>
+                          )}
                       </div>
                     </div>
                   </div>
+
+                  {isAdmin && (
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleTogglePin(post)}
+                        disabled={pinningId === post.id}
+                        title={post.is_pinned ? "Unpin post" : "Pin post to top"}
+                        className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-[11px] font-semibold transition cursor-pointer ${
+                          post.is_pinned
+                            ? "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300"
+                            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:bg-neutral-800 dark:text-neutral-300"
+                        }`}
+                      >
+                        {post.is_pinned ? (
+                          <>
+                            <PinOff className="h-3 w-3" />
+                            <span className="hidden sm:inline">Unpin</span>
+                          </>
+                        ) : (
+                          <>
+                            <Pin className="h-3 w-3" />
+                            <span className="hidden sm:inline">Pin</span>
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePost(post)}
+                        disabled={deletingPostId === post.id}
+                        title="Delete post"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 dark:border-white/10 dark:bg-neutral-800 dark:hover:bg-rose-500/15 dark:hover:text-rose-400 transition cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {/* Post Body */}
@@ -336,9 +559,8 @@ export default function CompanyFeed({
                               ? `${label}: ${match.reactors.join(", ")}`
                               : label
                           }
-                          disabled={reactingId === post.id}
                           onClick={() => handleReact(post.id, emoji)}
-                          className={`inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-xs font-semibold transition cursor-pointer ${
+                          className={`inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-xs font-semibold transition active:scale-95 cursor-pointer ${
                             active
                               ? "bg-blue-100 text-blue-700 ring-1 ring-blue-300 dark:bg-blue-500/25 dark:text-blue-200 dark:ring-blue-500/40"
                               : "text-slate-600 hover:bg-slate-200/70 dark:text-neutral-300 dark:hover:bg-white/10"

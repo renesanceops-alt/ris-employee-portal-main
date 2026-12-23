@@ -318,14 +318,13 @@ export default function PortalHubPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setAnnouncementsModalOpen(true)}
-                className="inline-flex h-10 sm:h-9 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:bg-[#16161B] dark:text-neutral-200 dark:hover:bg-neutral-800 transition cursor-pointer"
+              <Link
+                href="/community/admin"
+                className="inline-flex h-10 sm:h-9 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:bg-[#16161B] dark:text-neutral-200 dark:hover:bg-neutral-800 transition"
               >
                 <Megaphone className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                <span>Feed Posts</span>
-              </button>
+                <span>Community Feed</span>
+              </Link>
               <Link
                 href="/analytics"
                 className="inline-flex h-10 sm:h-9 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:bg-[#16161B] dark:text-neutral-200 dark:hover:bg-neutral-800 transition"

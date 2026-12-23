@@ -34,6 +34,7 @@ export interface PortalAnnouncement {
   tone: AnnouncementTone;
   show_as_popup: boolean;
   is_active: boolean;
+  is_pinned?: boolean;
   expires_at: string | null;
   target_employee_ids: string[] | null;
   target_employee_names?: string[];

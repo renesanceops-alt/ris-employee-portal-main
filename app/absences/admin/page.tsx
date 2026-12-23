@@ -20,6 +20,7 @@ import {
   XCircle,
 } from "lucide-react";
 import PortalShell from "@/components/portal/PortalShell";
+import RequestsTabs from "@/components/portal/RequestsTabs";
 import DateRangeFilter from "@/components/ui/DateRangeFilter";
 import SelectMenu from "@/components/ui/SelectMenu";
 import { useToast } from "@/components/ui/ToastProvider";
@@ -368,6 +369,7 @@ export default function AdminAbsencesPage() {
       fullWidth
     >
       <div className="space-y-6">
+        <RequestsTabs role="admin" active="absences" />
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>

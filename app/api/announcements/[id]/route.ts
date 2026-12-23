@@ -52,6 +52,9 @@ export async function PATCH(
     if (body.is_active !== undefined) {
       updates.is_active = Boolean(body.is_active);
     }
+    if (body.is_pinned !== undefined) {
+      updates.is_pinned = Boolean(body.is_pinned);
+    }
     if (body.expires_at !== undefined) {
       const exp = String(body.expires_at || "").trim();
       updates.expires_at = /^\d{4}-\d{2}-\d{2}$/.test(exp) ? exp : null;
@@ -66,6 +69,15 @@ export async function PATCH(
       .single();
 
     if (error) {
+      if (error.message.toLowerCase().includes("is_pinned")) {
+        return NextResponse.json(
+          {
+            error:
+              "Pinned posts require running supabase/migrations/20261223_announcement_pinned.sql in Supabase SQL Editor first.",
+          },
+          { status: 500 }
+        );
+      }
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
@@ -123,6 +135,15 @@ export async function DELETE(
       .eq("id", id);
 
     if (error) {
+      if (error.message.toLowerCase().includes("is_pinned")) {
+        return NextResponse.json(
+          {
+            error:
+              "Pinned posts require running supabase/migrations/20261223_announcement_pinned.sql in Supabase SQL Editor first.",
+          },
+          { status: 500 }
+        );
+      }
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 

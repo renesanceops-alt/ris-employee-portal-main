@@ -19,6 +19,7 @@ import {
   XCircle,
 } from "lucide-react";
 import PortalShell from "@/components/portal/PortalShell";
+import RequestsTabs from "@/components/portal/RequestsTabs";
 import DateRangeFilter from "@/components/ui/DateRangeFilter";
 import SelectMenu from "@/components/ui/SelectMenu";
 import { useToast } from "@/components/ui/ToastProvider";
@@ -320,6 +321,7 @@ export default function EmployeeAbsencesPage() {
       pendingAbsenceCount={loading ? undefined : counts.pending}
     >
       <div className="space-y-6">
+        <RequestsTabs role="employee" active="absences" />
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div>
