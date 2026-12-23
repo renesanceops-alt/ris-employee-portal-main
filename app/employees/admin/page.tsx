@@ -1001,6 +1001,14 @@ export default function AdminEmployeesPage() {
                 const isSelected = selectedProfileId === emp.id;
                 const initial = (emp.employee_name || "?").trim().charAt(0).toUpperCase();
 
+                const hasBadges = Boolean(
+                  milestone ||
+                    missingGovIds.length > 0 ||
+                    nonGovOnboardingCount > 0 ||
+                    unackedMemos > 0 ||
+                    unfiledAbsences > 0
+                );
+
                 return (
                   <button
                     key={emp.id}
@@ -1013,34 +1021,45 @@ export default function AdminEmployeesPage() {
                       );
                       setSelectedProfileId(emp.id);
                     }}
-                    className={`w-full text-left px-4 py-3 sm:px-5 flex items-center justify-between gap-3 transition cursor-pointer ${
+                    className={`w-full text-left px-4 py-3 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 transition cursor-pointer ${
                       isSelected
                         ? "bg-blue-50/70 dark:bg-blue-500/10"
                         : "hover:bg-slate-50/90 dark:hover:bg-white/[0.03]"
                     }`}
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="h-8 w-8 rounded-full bg-slate-100 dark:bg-neutral-800 border border-slate-200 dark:border-white/10 flex items-center justify-center text-xs font-bold text-slate-700 dark:text-neutral-200 shrink-0">
-                        {initial}
+                    {/* Line 1: Full Employee Name Priority */}
+                    <div className="flex items-center justify-between gap-2 min-w-0 w-full sm:w-auto">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="h-8 w-8 rounded-full bg-slate-100 dark:bg-neutral-800 border border-slate-200 dark:border-white/10 flex items-center justify-center text-xs font-bold text-slate-700 dark:text-neutral-200 shrink-0">
+                          {initial}
+                        </div>
+                        <div className="min-w-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                          <span className="font-semibold text-sm text-slate-900 dark:text-white leading-snug">
+                            {emp.employee_name}
+                          </span>
+                          <span className="font-mono text-xs text-slate-400 dark:text-neutral-500 shrink-0">
+                            #{emp.biometric_id}
+                          </span>
+                          {emp.is_active === false && (
+                            <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-neutral-700 dark:text-neutral-300 shrink-0">
+                              Inactive
+                            </span>
+                          )}
+                        </div>
                       </div>
-                      <span className="font-semibold text-sm text-slate-900 dark:text-white truncate">
-                        {emp.employee_name}
-                      </span>
-                      <span className="font-mono text-xs text-slate-400 dark:text-neutral-500 shrink-0">
-                        #{emp.biometric_id}
-                      </span>
-                      {emp.is_active === false && (
-                        <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-neutral-700 dark:text-neutral-300 shrink-0">
-                          Inactive
-                        </span>
-                      )}
+                      <ChevronRight className="h-4 w-4 text-slate-400 shrink-0 sm:hidden" />
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                    {/* Line 2 on mobile / Right side on desktop: Badges */}
+                    <div
+                      className={`${
+                        hasBadges ? "flex" : "hidden sm:flex"
+                      } flex-wrap items-center sm:justify-end gap-1.5 pl-11 sm:pl-0 shrink-0`}
+                    >
                       {milestone && (
                         <span
                           title={`${milestone.label} (${milestone.dueDate})`}
-                          className={`hidden md:inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
                             milestone.isOverdue
                               ? "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300"
                               : "border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-500/30 dark:bg-blue-500/15 dark:text-blue-300"
@@ -1095,7 +1114,7 @@ export default function AdminEmployeesPage() {
                           <span className="font-mono">{unfiledAbsences}d</span>
                         </span>
                       )}
-                      <ChevronRight className="h-4 w-4 text-slate-400" />
+                      <ChevronRight className="hidden sm:block h-4 w-4 text-slate-400" />
                     </div>
                   </button>
                 );

@@ -83,7 +83,7 @@ export default function AdminMemosPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [ackFilter, setAckFilter] = useState<"all" | "pending" | "acknowledged">("all");
+  const [ackFilter, setAckFilter] = useState<"all" | "pending" | "acknowledged">("pending");
   const [employeeFilter, setEmployeeFilter] = useState<string>("all");
   const [dateRangePreset, setDateRangePreset] =
     useState<DateRangePreset>("all");
@@ -177,7 +177,7 @@ export default function AdminMemosPage() {
     if (!urlHydrated) return;
     const params = new URLSearchParams(window.location.search);
     params.delete("view");
-    if (ackFilter === "all") {
+    if (ackFilter === "pending") {
       params.delete("ack");
     } else {
       params.set("ack", ackFilter);
@@ -611,13 +611,11 @@ export default function AdminMemosPage() {
   }, [memos, searchQuery, ackFilter, employeeFilter, dateBounds]);
 
   const hasActiveFilters =
-    ackFilter !== "all" ||
     employeeFilter !== "all" ||
     dateRangePreset !== "all" ||
     Boolean(searchQuery.trim());
 
   const clearAllFilters = () => {
-    setAckFilter("all");
     setEmployeeFilter("all");
     setDateRangePreset("all");
     setCustomFrom("");
@@ -711,36 +709,51 @@ export default function AdminMemosPage() {
         </div>
 
         {/* Filter Toolbar */}
-        <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-white/10 dark:bg-neutral-900 space-y-3">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex gap-1 rounded-lg bg-slate-100 p-1 dark:bg-neutral-800">
-                {(
-                  [
-                    { id: "all", label: `All (${counts.total})` },
-                    { id: "pending", label: `Pending (${counts.unacknowledged})` },
-                    {
-                      id: "acknowledged",
-                      label: `Acknowledged (${Math.max(0, counts.total - counts.unacknowledged)})`,
-                    },
-                  ] as const
-                ).map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setAckFilter(t.id)}
-                    className={`rounded-md px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
-                      ackFilter === t.id
-                        ? "bg-white text-slate-900 shadow-xs dark:bg-neutral-700 dark:text-white"
-                        : "text-slate-600 hover:text-slate-900 dark:text-neutral-400"
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 dark:border-white/10 dark:bg-neutral-900 space-y-3">
+          {/* Row 1: Status Tabs + Search */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="inline-flex gap-1 rounded-lg bg-slate-100 p-1 dark:bg-neutral-800 self-start">
+              {(
+                [
+                  { id: "pending", label: `Pending (${counts.unacknowledged})` },
+                  {
+                    id: "acknowledged",
+                    label: `Acknowledged (${Math.max(0, counts.total - counts.unacknowledged)})`,
+                  },
+                  { id: "all", label: `All (${counts.total})` },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setAckFilter(t.id)}
+                  className={`rounded-md px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                    ackFilter === t.id
+                      ? "bg-white text-slate-900 shadow-xs dark:bg-neutral-700 dark:text-white"
+                      : "text-slate-600 hover:text-slate-900 dark:text-neutral-400"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
 
-              <div className="w-full sm:w-56">
+            <div className="relative w-full sm:w-64">
+              <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search title or category..."
+                className="w-full h-9 rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-neutral-800 dark:text-white"
+              />
+            </div>
+          </div>
+
+          {/* Row 2: Employee + Date Filters + Result Count */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 pt-3 border-t border-slate-100 dark:border-white/5">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="w-full sm:w-52">
                 <SelectMenu
                   value={employeeFilter}
                   onChange={setEmployeeFilter}
@@ -763,33 +776,27 @@ export default function AdminMemosPage() {
               />
             </div>
 
-            <div className="relative flex-1 lg:max-w-xs">
-              <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search title, category, notes..."
-                className="w-full h-9 rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-neutral-800 dark:text-white"
-              />
+            <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-neutral-400 shrink-0">
+              <span>
+                Showing{" "}
+                <strong className="text-slate-800 dark:text-neutral-200">
+                  {filteredMemos.length}
+                </strong>{" "}
+                of{" "}
+                <strong className="text-slate-800 dark:text-neutral-200">
+                  {memos.length}
+                </strong>
+              </span>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={clearAllFilters}
+                  className="font-semibold text-blue-600 hover:underline dark:text-blue-400 cursor-pointer"
+                >
+                  Clear filters
+                </button>
+              )}
             </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-neutral-400 pt-1 border-t border-slate-100 dark:border-white/5">
-            <span>
-              Showing <strong className="text-slate-800 dark:text-neutral-200">{filteredMemos.length}</strong> of{" "}
-              <strong className="text-slate-800 dark:text-neutral-200">{memos.length}</strong> memo{memos.length === 1 ? "" : "s"}
-              {dateRangePreset !== "all" ? ` · ${dateBounds.label}` : ""}
-            </span>
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={clearAllFilters}
-                className="font-semibold text-blue-600 hover:underline dark:text-blue-400 cursor-pointer"
-              >
-                Clear filters
-              </button>
-            )}
           </div>
         </div>
 
@@ -880,14 +887,9 @@ export default function AdminMemosPage() {
                           </span>
                         )}
                       </div>
-                      <div className="text-sm font-medium text-slate-800 dark:text-neutral-200">
+                      <div className="text-sm font-medium text-slate-700 dark:text-neutral-300 truncate">
                         {memo.title}
                       </div>
-                      {memo.notes && (
-                        <p className="text-xs text-slate-500 dark:text-neutral-400 line-clamp-2">
-                          {memo.notes}
-                        </p>
-                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 shrink-0">

@@ -6,14 +6,12 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowRight,
-  BarChart3,
   CalendarOff,
   CheckCircle2,
   ClipboardCheck,
   Clock,
   FileText,
   Megaphone,
-  Receipt,
   ShieldCheck,
   Users,
   X,
@@ -307,51 +305,13 @@ export default function PortalHubPage() {
         // ===================================================================
         <div className="space-y-8">
           {/* Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-                Admin Dashboard
-              </h1>
-              <p className="text-sm text-slate-500 dark:text-neutral-400 mt-0.5">
-                Review overtime requests and run semi-monthly payroll from one workspace.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <Link
-                href="/community/admin"
-                className="inline-flex h-10 sm:h-9 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:bg-[#16161B] dark:text-neutral-200 dark:hover:bg-neutral-800 transition"
-              >
-                <Megaphone className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                <span>Community Feed</span>
-              </Link>
-              <Link
-                href="/analytics"
-                className="inline-flex h-10 sm:h-9 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:bg-[#16161B] dark:text-neutral-200 dark:hover:bg-neutral-800 transition"
-              >
-                <BarChart3 className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-                <span>Analytics</span>
-              </Link>
-              <Link
-                href="/overtime/admin"
-                className="inline-flex h-10 sm:h-9 items-center justify-center gap-2 rounded-lg bg-blue-600 px-3.5 text-xs sm:text-sm font-semibold text-white hover:bg-blue-700 dark:hover:bg-blue-500 transition shadow-xs"
-              >
-                <Clock className="h-4 w-4" />
-                <span>Review Overtime</span>
-                {(stats?.pendingOtCount ?? 0) > 0 && (
-                  <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-semibold">
-                    {stats?.pendingOtCount}
-                  </span>
-                )}
-              </Link>
-              <Link
-                href="/payroll/upload"
-                className="inline-flex h-10 sm:h-9 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:bg-[#16161B] dark:text-neutral-200 dark:hover:bg-neutral-800 transition"
-              >
-                <Receipt className="h-4 w-4" />
-                <span>Open Payroll</span>
-              </Link>
-            </div>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+              Admin Dashboard
+            </h1>
+            <p className="text-sm text-slate-500 dark:text-neutral-400 mt-0.5">
+              Overview of pending requests, attendance alerts, and team activity.
+            </p>
           </div>
 
           {/* One-time migration banner if legacy table lacks new columns */}

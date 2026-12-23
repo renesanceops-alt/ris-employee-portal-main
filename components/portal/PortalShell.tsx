@@ -630,37 +630,47 @@ export default function PortalShell({
           </button>
         </div>
 
-        {/* Navigation Links */}
+        {/* Navigation Links (Branching Tree Layout) */}
         <div className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
           {adminGroups.map((group) => (
             <div key={group.title}>
-              <p className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-neutral-500">
-                {group.title}
+              <p className="px-2.5 mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-neutral-500 flex items-center gap-2">
+                <span className="h-1.5 w-1.5 rounded-full bg-slate-300 dark:bg-neutral-600" />
+                <span>{group.title}</span>
               </p>
-              <nav className="space-y-1">
+              <nav className="relative ml-3 pl-3 border-l border-slate-200 dark:border-white/10 space-y-0.5">
                 {group.items.map((item) => {
                   const Icon = item.icon;
                   return (
-                    <Link
-                      key={item.id}
-                      href={item.href}
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={`flex items-center justify-between rounded-lg px-3.5 py-2.5 lg:px-3 lg:py-2 text-sm font-medium transition ${
-                        item.isActive
-                          ? "bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-400"
-                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-neutral-400 dark:hover:bg-white/5 dark:hover:text-white"
-                      }`}
-                    >
-                      <span className="flex items-center gap-3 lg:gap-2.5">
-                        <Icon className="h-4 w-4 shrink-0" />
-                        <span>{item.label}</span>
-                      </span>
-                      {item.badge > 0 && (
-                        <span className="inline-flex min-w-[20px] items-center justify-center rounded-full bg-blue-600 px-1.5 py-0.5 text-[11px] font-semibold text-white">
-                          {item.badge}
+                    <div key={item.id} className="relative flex items-center">
+                      <span
+                        aria-hidden="true"
+                        className={`pointer-events-none absolute -left-3 top-1/2 h-px w-2.5 -translate-y-1/2 transition-colors ${
+                          item.isActive
+                            ? "bg-blue-500 dark:bg-blue-400"
+                            : "bg-slate-200 dark:bg-white/10"
+                        }`}
+                      />
+                      <Link
+                        href={item.href}
+                        onClick={() => setMobileMenuOpen(false)}
+                        className={`flex flex-1 items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition ${
+                          item.isActive
+                            ? "bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-400"
+                            : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-neutral-400 dark:hover:bg-white/5 dark:hover:text-white"
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <Icon className="h-4 w-4 shrink-0" />
+                          <span>{item.label}</span>
                         </span>
-                      )}
-                    </Link>
+                        {item.badge > 0 && (
+                          <span className="inline-flex min-w-[20px] items-center justify-center rounded-full bg-blue-600 px-1.5 py-0.5 text-[11px] font-semibold text-white">
+                            {item.badge}
+                          </span>
+                        )}
+                      </Link>
+                    </div>
                   );
                 })}
               </nav>
