@@ -1,0 +1,305 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 0 0% 3.9%;
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 3.9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 3.9%;
+    --primary: 0 0% 9%;
+    --primary-foreground: 0 0% 98%;
+    --secondary: 0 0% 96.1%;
+    --secondary-foreground: 0 0% 9%;
+    --muted: 0 0% 96.1%;
+    --muted-foreground: 0 0% 45.1%;
+    --accent: 0 0% 96.1%;
+    --accent-foreground: 0 0% 9%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 0 0% 89.8%;
+    --input: 0 0% 89.8%;
+    --ring: 0 0% 3.9%;
+    --chart-1: 12 76% 61%;
+    --chart-2: 173 58% 39%;
+    --chart-3: 197 37% 24%;
+    --chart-4: 43 74% 66%;
+    --chart-5: 27 87% 67%;
+    --radius: 0.5rem;
+  }
+  .dark {
+    --background: 0 0% 3.9%;
+    --foreground: 0 0% 98%;
+    --card: 0 0% 3.9%;
+    --card-foreground: 0 0% 98%;
+    --popover: 0 0% 3.9%;
+    --popover-foreground: 0 0% 98%;
+    --primary: 0 0% 98%;
+    --primary-foreground: 0 0% 9%;
+    --secondary: 0 0% 14.9%;
+    --secondary-foreground: 0 0% 98%;
+    --muted: 0 0% 14.9%;
+    --muted-foreground: 0 0% 63.9%;
+    --accent: 0 0% 14.9%;
+    --accent-foreground: 0 0% 98%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 0 0% 14.9%;
+    --input: 0 0% 14.9%;
+    --ring: 0 0% 83.1%;
+    --chart-1: 220 70% 50%;
+    --chart-2: 160 60% 45%;
+    --chart-3: 30 80% 55%;
+    --chart-4: 280 65% 60%;
+    --chart-5: 340 75% 55%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html,
+  body {
+    overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+/* Global Surface Contrast Upgrade for Portal Cards/Tiles (Light & Dark Modes) */
+.portal-canvas .rounded-xl.bg-white {
+  border-color: rgb(203 213 225 / 0.9);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.dark .portal-canvas .rounded-xl.dark\:bg-neutral-900 {
+  background-color: #16161b;
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+
+@keyframes grid-scroll {
+  0% {
+    transform: perspective(500px) rotateX(60deg) translateY(0);
+  }
+  100% {
+    transform: perspective(500px) rotateX(60deg) translateY(48px);
+  }
+}
+
+@keyframes marquee-scroll {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes pulse-glow {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.04);
+  }
+}
+
+@keyframes float-slow {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-14px) rotate(3deg);
+  }
+}
+
+.animate-grid-scroll {
+  animation: grid-scroll 1.8s linear infinite;
+}
+
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marquee-scroll 26s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+.animate-pulse-glow {
+  animation: pulse-glow 4s ease-in-out infinite;
+}
+
+.animate-float-slow {
+  animation: float-slow 6s ease-in-out infinite;
+}
+
+/* True Sliced Cyberpunk Glitch + Electric Thunder Animations */
+@keyframes cyber-slice-a {
+  0%, 82%, 100% {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0);
+    transform: translate3d(0, 0, 0);
+  }
+  84% {
+    opacity: 0.9;
+    clip-path: inset(12% 0 64% 0);
+    transform: translate3d(-4px, 0, 0);
+  }
+  86% {
+    opacity: 0.85;
+    clip-path: inset(58% 0 18% 0);
+    transform: translate3d(5px, 0, 0);
+  }
+  88% {
+    opacity: 0.9;
+    clip-path: inset(30% 0 52% 0);
+    transform: translate3d(-6px, 0, 0);
+  }
+  90% {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0);
+  }
+  92% {
+    opacity: 0.85;
+    clip-path: inset(70% 0 8% 0);
+    transform: translate3d(-4px, 0, 0);
+  }
+  95% {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0);
+  }
+}
+
+@keyframes cyber-slice-b {
+  0%, 82%, 100% {
+    opacity: 0;
+    clip-path: inset(100% 0 0 0);
+    transform: translate3d(0, 0, 0);
+  }
+  85% {
+    opacity: 0.9;
+    clip-path: inset(42% 0 34% 0);
+    transform: translate3d(4px, 0, 0);
+  }
+  87% {
+    opacity: 0.85;
+    clip-path: inset(8% 0 76% 0);
+    transform: translate3d(-5px, 0, 0);
+  }
+  89% {
+    opacity: 0.9;
+    clip-path: inset(68% 0 12% 0);
+    transform: translate3d(6px, 0, 0);
+  }
+  91% {
+    opacity: 0.75;
+    clip-path: inset(22% 0 60% 0);
+    transform: translate3d(-3px, 0, 0);
+  }
+  94% {
+    opacity: 0;
+    clip-path: inset(100% 0 0 0);
+  }
+}
+
+@keyframes thunder-flash {
+  0%, 16%, 24%, 44%, 56%, 100% {
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.75;
+  }
+  21% {
+    opacity: 0.15;
+  }
+  47% {
+    opacity: 0.95;
+  }
+  50% {
+    opacity: 0.2;
+  }
+  52% {
+    opacity: 0.65;
+  }
+}
+
+@keyframes bolt-strike {
+  0%, 15%, 26%, 44%, 58%, 100% {
+    opacity: 0;
+    stroke-dashoffset: 220;
+  }
+  17%, 22% {
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+  46%, 54% {
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes logo-spark-flash {
+  0%, 83%, 100% {
+    opacity: 0;
+  }
+  85%, 89% {
+    opacity: 0.95;
+  }
+  87%, 92% {
+    opacity: 0.2;
+  }
+}
+
+@keyframes splash-charge {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+.cyber-slice-a {
+  animation: cyber-slice-a 4.2s steps(1, end) infinite;
+}
+
+.cyber-slice-b {
+  animation: cyber-slice-b 4.2s steps(1, end) infinite;
+}
+
+.cyber-slice-fast-a {
+  animation: cyber-slice-a 1.05s steps(1, end) infinite;
+}
+
+.cyber-slice-fast-b {
+  animation: cyber-slice-b 1.05s steps(1, end) infinite;
+}
+
+.cyber-spark {
+  animation: logo-spark-flash 4.2s steps(1, end) infinite;
+}
+
+.animate-thunder-flash {
+  animation: thunder-flash 1.25s ease-out forwards;
+}
+
+.animate-bolt-strike {
+  stroke-dasharray: 220;
+  animation: bolt-strike 1.25s ease-out forwards;
+}
+
+.animate-splash-charge {
+  transform-origin: left;
+  animation: splash-charge 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
