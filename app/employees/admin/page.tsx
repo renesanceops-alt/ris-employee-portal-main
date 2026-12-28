@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  BellRing,
   ChevronDown,
   ChevronRight,
   Download,
@@ -379,6 +380,7 @@ export default function AdminEmployeesPage() {
   >("overview");
   const [showOnboardingDocsModal, setShowOnboardingDocsModal] = useState(false);
   const [showPayrollDefaultsModal, setShowPayrollDefaultsModal] = useState(false);
+  const [remindingPending, setRemindingPending] = useState(false);
 
   // Add New Employee Modal
   const [showAddModal, setShowAddModal] = useState(false);
@@ -745,6 +747,31 @@ export default function AdminEmployeesPage() {
     }
   };
 
+  const handleRemindAllPendingSignatures = async () => {
+    if (remindingPending) return;
+    setRemindingPending(true);
+    try {
+      const res = await fetch("/api/cron/signature-reminders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ all: true }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to send reminders.");
+      if (Number(data.employeesReminded || 0) === 0) {
+        toast.info("No employees have pending signatures.");
+      } else {
+        toast.success(
+          `Sent signature reminders to ${data.employeesReminded} employee${data.employeesReminded === 1 ? "" : "s"}.`
+        );
+      }
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to send reminders.");
+    } finally {
+      setRemindingPending(false);
+    }
+  };
+
   const handleExportEmployeeList = () => {
     if (filteredEmployees.length === 0) {
       toast.error("No employees to export.");
@@ -796,6 +823,16 @@ export default function AdminEmployeesPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleRemindAllPendingSignatures}
+              disabled={loading || remindingPending}
+              className="inline-flex h-10 sm:h-9 items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 text-xs sm:text-sm font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-45 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 dark:hover:bg-amber-500/25 transition cursor-pointer"
+              title="Send a reminder to all employees with unsigned Memos, NDA/Handbook, or PPE receipts"
+            >
+              <BellRing className="h-4 w-4" />
+              <span>{remindingPending ? "Sending…" : "Remind Pending"}</span>
+            </button>
             <button
               type="button"
               onClick={handleExportEmployeeList}

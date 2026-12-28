@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  BellRing,
   CheckCircle2,
   Download,
   ExternalLink,
@@ -149,6 +150,8 @@ export default function AdminMemosPage() {
 
   // Official Letterhead Modal & Attachment Preview Modal
   const [letterheadMemo, setLetterheadMemo] = useState<MemoRecord | null>(null);
+  const [remindingId, setRemindingId] = useState<string | null>(null);
+  const [remindingAll, setRemindingAll] = useState(false);
   const [preview, setPreview] = useState<{
     url: string;
     isPdf: boolean;
@@ -530,6 +533,50 @@ export default function AdminMemosPage() {
     }
   };
 
+  const handleRemindMemo = async (memo: MemoRecord) => {
+    if (remindingId === memo.id) return;
+    setRemindingId(memo.id);
+    try {
+      const res = await fetch("/api/cron/signature-reminders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ memoId: memo.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to send reminder.");
+      toast.success(`Reminder sent to ${memo.employee_name}.`);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to send reminder.");
+    } finally {
+      setRemindingId(null);
+    }
+  };
+
+  const handleRemindAllPending = async () => {
+    if (remindingAll) return;
+    setRemindingAll(true);
+    try {
+      const res = await fetch("/api/cron/signature-reminders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ all: true }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to send reminders.");
+      if (Number(data.employeesReminded || 0) === 0) {
+        toast.info("No employees have pending signatures.");
+      } else {
+        toast.success(
+          `Sent signature reminders to ${data.employeesReminded} employee${data.employeesReminded === 1 ? "" : "s"}.`
+        );
+      }
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to send reminders.");
+    } finally {
+      setRemindingAll(false);
+    }
+  };
+
   const handleDelete = async (memo: MemoRecord) => {
     if (
       !window.confirm(`Delete memo "${memo.title}" for ${memo.employee_name}?`)
@@ -650,14 +697,27 @@ export default function AdminMemosPage() {
               Create official memos, track employee signatures, and browse memo history.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => openIssueModal(employeeFilter !== "all" ? employeeFilter : "")}
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 dark:hover:bg-blue-500 transition shadow-xs cursor-pointer"
-          >
-            <Plus className="h-4 w-4" />
-            <span>New Memo</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {counts.unacknowledged > 0 && (
+              <button
+                type="button"
+                onClick={handleRemindAllPending}
+                disabled={remindingAll}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 dark:hover:bg-amber-500/25 transition cursor-pointer"
+              >
+                <BellRing className="h-4 w-4" />
+                <span>{remindingAll ? "Sending…" : "Remind Pending"}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => openIssueModal(employeeFilter !== "all" ? employeeFilter : "")}
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 dark:hover:bg-blue-500 transition shadow-xs cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              <span>New Memo</span>
+            </button>
+          </div>
         </div>
 
         {needsMigration && (
@@ -904,6 +964,19 @@ export default function AdminMemosPage() {
                         <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-400">
                           Pending Signature
                         </span>
+                      )}
+
+                      {!memo.acknowledged_at && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemindMemo(memo)}
+                          disabled={remindingId === memo.id}
+                          className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 dark:hover:bg-amber-500/25 cursor-pointer"
+                          title="Send signature reminder to employee"
+                        >
+                          <BellRing className="h-3.5 w-3.5" />
+                          <span>{remindingId === memo.id ? "Sending…" : "Remind"}</span>
+                        </button>
                       )}
 
                       <button
