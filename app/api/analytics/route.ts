@@ -70,11 +70,11 @@ export async function GET() {
     ] = await Promise.all([
       supabase
         .from("employees")
-        .select("id, biometric_id, employee_name, department, is_active"),
+        .select("id, biometric_id, employee_name, department, is_active, hire_date"),
       supabase
         .from("payslips")
         .select(
-          "employee_id, date_range, department, basic_pay, ot_pay, attendance_deductions, net_pay, created_at"
+          "employee_id, date_range, department, basic_pay, ot_pay, attendance_deductions, net_pay, daily_logs, created_at"
         ),
       supabase
         .from("overtime_requests")
@@ -85,7 +85,7 @@ export async function GET() {
       supabase
         .from("absence_requests")
         .select(
-          "employee_id, biometric_id, start_date, total_days, reason_category, status"
+          "employee_id, biometric_id, start_date, end_date, total_days, reason_category, status"
         )
         .eq("status", "approved"),
       supabase
@@ -100,8 +100,14 @@ export async function GET() {
     }
 
     const allEmps = (empRows || []) as Array<Record<string, unknown>>;
-    const empById = new Map<string, { name: string; department: string }>();
-    const empByBio = new Map<string, { name: string; department: string }>();
+    const empById = new Map<
+      string,
+      { id: string; bio: string; name: string; department: string; hireDate: string | null }
+    >();
+    const empByBio = new Map<
+      string,
+      { id: string; bio: string; name: string; department: string; hireDate: string | null }
+    >();
 
     const employees = allEmps.map((e) => {
       const id = String(e.id || "");
@@ -109,8 +115,13 @@ export async function GET() {
       const name = String(e.employee_name || "Employee");
       const department = String(e.department || "").trim();
       const isActive = e.is_active !== false;
-      if (id) empById.set(id, { name, department });
-      if (bio) empByBio.set(bio, { name, department });
+      const hireDate =
+        e.hire_date && /^\d{4}-\d{2}-\d{2}/.test(String(e.hire_date))
+          ? String(e.hire_date).slice(0, 10)
+          : null;
+      const entry = { id, bio, name, department, hireDate };
+      if (id) empById.set(id, entry);
+      if (bio) empByBio.set(bio, entry);
       return { id, bio, name, department, isActive };
     });
 
@@ -221,6 +232,129 @@ export async function GET() {
       }
     );
 
+    // Build approved absence date sets per employee so AWOL never double-counts approved leaves
+    const approvedDatesByEmp = new Map<string, Set<string>>();
+    for (const a of (absRows || []) as Array<Record<string, unknown>>) {
+      const empId = a.employee_id ? String(a.employee_id) : "";
+      const bio = a.biometric_id != null ? String(a.biometric_id).trim() : "";
+      const emp = (empId ? empById.get(empId) : null) || (bio ? empByBio.get(bio) : null);
+      const key = emp?.id || empId || bio;
+      if (!key) continue;
+      const sDate = String(a.start_date || "").slice(0, 10);
+      const eDate = String(a.end_date || sDate).slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(sDate)) continue;
+      const [sy, sm, sd] = sDate.split("-").map(Number);
+      const [ey, em, ed] = (/^\d{4}-\d{2}-\d{2}$/.test(eDate) ? eDate : sDate)
+        .split("-")
+        .map(Number);
+      const startMs = Date.UTC(sy, sm - 1, sd);
+      const endMs = Math.max(startMs, Date.UTC(ey, em - 1, ed));
+      const set = approvedDatesByEmp.get(key) || new Set<string>();
+      for (let ms = startMs, i = 0; ms <= endMs && i < 120; ms += 86_400_000, i++) {
+        set.add(new Date(ms).toISOString().slice(0, 10));
+      }
+      approvedDatesByEmp.set(key, set);
+    }
+
+    // Build suspended date sets per employee so AWOL never double-counts suspensions
+    const suspendedDatesByEmp = new Map<string, Set<string>>();
+    for (const s of suspensions) {
+      const set = suspendedDatesByEmp.get(s.empKey) || new Set<string>();
+      set.add(s.date);
+      suspendedDatesByEmp.set(s.empKey, set);
+    }
+
+    // Extract deduplicated daily Lates & Unfiled/AWOL Absences from regular payslip daily_logs
+    const lates: Array<{
+      empKey: string;
+      name: string;
+      department: string;
+      date: string;
+      lateMins: number;
+    }> = [];
+    const awolAbsences: Array<{
+      empKey: string;
+      name: string;
+      department: string;
+      date: string;
+      days: number;
+    }> = [];
+    const seenLateKeys = new Set<string>();
+    const seenAwolKeys = new Set<string>();
+
+    for (const slip of (payslipRows || []) as Array<Record<string, unknown>>) {
+      if (String(slip.date_range || "").toLowerCase().includes("13th")) continue;
+      const bio = String(slip.employee_id || "").trim();
+      const emp = empByBio.get(bio);
+      const empKey = emp?.id || bio;
+      if (!empKey) continue;
+      const name = emp?.name || `#${bio}`;
+      const department = emp?.department || "";
+      const hireDate = emp?.hireDate || null;
+      const approvedSet = approvedDatesByEmp.get(empKey);
+      const suspendedSet = suspendedDatesByEmp.get(empKey);
+
+      const logs = Array.isArray(slip.daily_logs)
+        ? (slip.daily_logs as Array<Record<string, unknown>>)
+        : [];
+
+      for (const log of logs) {
+        const date = String(log.date || "").slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+        if (hireDate && date < hireDate) continue;
+
+        const tag = String(log.statusTag || "").trim().toLowerCase();
+        const isSuspended = suspendedSet?.has(date) || tag === "suspended";
+        const isApprovedLeave = approvedSet?.has(date) || false;
+        const isNonWorkday =
+          tag === "rest day" ||
+          tag === "day off" ||
+          tag === "holiday" ||
+          tag === "expo" ||
+          tag === "excused" ||
+          tag === "paid leave";
+
+        const lateMins = Number(log.lateMins ?? 0);
+        if (
+          Number.isFinite(lateMins) &&
+          lateMins > 0 &&
+          !isSuspended &&
+          !isNonWorkday
+        ) {
+          const dedupKey = `${empKey}|${date}`;
+          if (!seenLateKeys.has(dedupKey)) {
+            seenLateKeys.add(dedupKey);
+            lates.push({
+              empKey,
+              name,
+              department,
+              date,
+              lateMins: Math.round(lateMins),
+            });
+          }
+        }
+
+        if (
+          tag === "absent" &&
+          !isApprovedLeave &&
+          !isSuspended &&
+          !isNonWorkday
+        ) {
+          const dedupKey = `${empKey}|${date}`;
+          if (!seenAwolKeys.has(dedupKey)) {
+            seenAwolKeys.add(dedupKey);
+            awolAbsences.push({
+              empKey,
+              name,
+              department,
+              date,
+              days: 1,
+            });
+          }
+        }
+      }
+    }
+
     return NextResponse.json({
       todayIso,
       departments,
@@ -228,7 +362,9 @@ export async function GET() {
       payslips,
       overtimes,
       absences,
+      awolAbsences,
       suspensions,
+      lates,
       memos,
     });
   } catch (error: unknown) {

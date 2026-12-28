@@ -6,9 +6,12 @@ import {
   BarChart3,
   CalendarOff,
   Clock,
+  Download,
   FileWarning,
   Receipt,
   RefreshCw,
+  Search,
+  Users,
 } from "lucide-react";
 import PortalShell from "@/components/portal/PortalShell";
 import SelectMenu from "@/components/ui/SelectMenu";
@@ -74,12 +77,26 @@ interface AnalyticsRawDataset {
     days: number;
     reason: string;
   }>;
+  awolAbsences?: Array<{
+    empKey: string;
+    name: string;
+    department: string;
+    date: string;
+    days: number;
+  }>;
   suspensions?: Array<{
     empKey: string;
     name: string;
     department: string;
     date: string;
     days: number;
+  }>;
+  lates?: Array<{
+    empKey: string;
+    name: string;
+    department: string;
+    date: string;
+    lateMins: number;
   }>;
   memos: Array<{
     department: string;
@@ -816,8 +833,6 @@ function computeAnalyticsView(
     .sort((a, b) => b.total - a.total)
     .slice(0, 8);
 
-  const totalDaysAway = round2(totalAbsentDays + totalSuspendedDays);
-
   // 4. Memos
   const memos = raw.memos.filter(
     (m) => matchesDept(m.department) && inRange(m.date)
@@ -853,6 +868,146 @@ function computeAnalyticsView(
 
   const totalMemos = memos.length;
 
+  // 5. Per-Employee Attendance Scorecard (Approved + AWOL + Suspensions + Lates)
+  const awolInRange = (raw.awolAbsences || []).filter(
+    (a) => matchesDept(a.department) && inRange(a.date)
+  );
+  const latesInRange = (raw.lates || []).filter(
+    (l) => matchesDept(l.department) && inRange(l.date)
+  );
+
+  // Calculate months covered by the active filter range (minimum 1 month)
+  let monthsInRange = 1;
+  if (range === "30d") {
+    monthsInRange = 1;
+  } else if (range === "90d") {
+    monthsInRange = 3;
+  } else if (rangeStart && rangeEnd) {
+    const [sy, sm, sd] = rangeStart.split("-").map(Number);
+    const [ey, em, ed] = rangeEnd.split("-").map(Number);
+    const diffDays = Math.max(
+      1,
+      (Date.UTC(ey, em - 1, ed) - Date.UTC(sy, sm - 1, sd)) / 86_400_000 + 1
+    );
+    monthsInRange = Math.max(1, round2(diffDays / 30.4375));
+  } else {
+    const allDates = [
+      ...slips.map((s) => s.sortDate),
+      ...absences.map((a) => a.date),
+      ...awolInRange.map((a) => a.date),
+      ...suspensions.map((s) => s.date),
+      ...latesInRange.map((l) => l.date),
+    ].filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
+    if (allDates.length >= 2) {
+      allDates.sort();
+      const [sy, sm, sd] = allDates[0].split("-").map(Number);
+      const [ey, em, ed] = allDates[allDates.length - 1].split("-").map(Number);
+      const diffDays = Math.max(
+        1,
+        (Date.UTC(ey, em - 1, ed) - Date.UTC(sy, sm - 1, sd)) / 86_400_000 + 1
+      );
+      monthsInRange = Math.max(1, round2(diffDays / 30.4375));
+    }
+  }
+
+  interface EmployeeScorecardRow {
+    empKey: string;
+    name: string;
+    department: string;
+    approvedDays: number;
+    awolDays: number;
+    suspendedDays: number;
+    totalDaysAway: number;
+    avgAbsencesPerMonth: number;
+    lateCount: number;
+    lateMins: number;
+    avgLatesPerMonth: number;
+  }
+
+  const scorecardMap = new Map<string, EmployeeScorecardRow>();
+  for (const emp of activeEmps) {
+    const key = emp.id || emp.bio;
+    if (!key) continue;
+    scorecardMap.set(key, {
+      empKey: key,
+      name: emp.name,
+      department: emp.department || "Unassigned",
+      approvedDays: 0,
+      awolDays: 0,
+      suspendedDays: 0,
+      totalDaysAway: 0,
+      avgAbsencesPerMonth: 0,
+      lateCount: 0,
+      lateMins: 0,
+      avgLatesPerMonth: 0,
+    });
+  }
+
+  const getOrCreateScorecard = (
+    empKey: string,
+    name: string,
+    dept: string
+  ): EmployeeScorecardRow => {
+    const existing = scorecardMap.get(empKey);
+    if (existing) return existing;
+    const created: EmployeeScorecardRow = {
+      empKey,
+      name,
+      department: dept || "Unassigned",
+      approvedDays: 0,
+      awolDays: 0,
+      suspendedDays: 0,
+      totalDaysAway: 0,
+      avgAbsencesPerMonth: 0,
+      lateCount: 0,
+      lateMins: 0,
+      avgLatesPerMonth: 0,
+    };
+    scorecardMap.set(empKey, created);
+    return created;
+  };
+
+  for (const a of absences) {
+    const row = getOrCreateScorecard(a.empKey, a.name, a.department);
+    row.approvedDays = round2(row.approvedDays + a.days);
+  }
+  for (const a of awolInRange) {
+    const row = getOrCreateScorecard(a.empKey, a.name, a.department);
+    row.awolDays = round2(row.awolDays + a.days);
+  }
+  for (const s of suspensions) {
+    const row = getOrCreateScorecard(s.empKey, s.name, s.department);
+    row.suspendedDays = round2(row.suspendedDays + s.days);
+  }
+  for (const l of latesInRange) {
+    const row = getOrCreateScorecard(l.empKey, l.name, l.department);
+    row.lateCount += 1;
+    row.lateMins += l.lateMins;
+  }
+
+  let totalAwolDays = 0;
+  let totalLateCount = 0;
+  let totalLateMins = 0;
+
+  const employeeScorecard = Array.from(scorecardMap.values()).map((row) => {
+    const totalAway = round2(
+      row.approvedDays + row.awolDays + row.suspendedDays
+    );
+    totalAwolDays += row.awolDays;
+    totalLateCount += row.lateCount;
+    totalLateMins += row.lateMins;
+    return {
+      ...row,
+      totalDaysAway: totalAway,
+      avgAbsencesPerMonth: round2(totalAway / monthsInRange),
+      avgLatesPerMonth: round2(row.lateCount / monthsInRange),
+    };
+  });
+
+  const combinedTotalDaysAway = round2(
+    totalAbsentDays + totalAwolDays + totalSuspendedDays
+  );
+
   return {
     departments: raw.departments,
     kpis: {
@@ -865,9 +1020,21 @@ function computeAnalyticsView(
       totalOtHours: round2(totalOtHours),
       avgOtHoursPerEmployee: round2(totalOtHours / headcount),
       totalAbsentDays: round2(totalAbsentDays),
+      totalAwolDays: round2(totalAwolDays),
       totalSuspendedDays: round2(totalSuspendedDays),
-      totalDaysAway,
-      avgDaysAwayPerEmployee: round2(totalDaysAway / headcount),
+      totalDaysAway: combinedTotalDaysAway,
+      avgDaysAwayPerEmployee: round2(combinedTotalDaysAway / headcount),
+      avgAbsencesPerMonth: round2(combinedTotalDaysAway / monthsInRange),
+      avgAbsencesPerEmpPerMonth: round2(
+        combinedTotalDaysAway / headcount / monthsInRange
+      ),
+      totalLateCount,
+      totalLateMins,
+      avgLatesPerMonth: round2(totalLateCount / monthsInRange),
+      avgLatesPerEmpPerMonth: round2(
+        totalLateCount / headcount / monthsInRange
+      ),
+      monthsInRange,
       totalMemos,
       acknowledgedMemos,
       pendingMemos: totalMemos - acknowledgedMemos,
@@ -887,6 +1054,7 @@ function computeAnalyticsView(
       topEmployees: topAbsentEmployees,
     },
     memos: { byPeriod: memosByPeriod, byCategory: memosByCategory },
+    employeeScorecard,
   };
 }
 
@@ -897,6 +1065,10 @@ export default function AdminAnalyticsPage() {
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
   const [department, setDepartment] = useState("all");
+  const [scorecardSearch, setScorecardSearch] = useState("");
+  const [scorecardSort, setScorecardSort] = useState<
+    "absences" | "lates" | "name"
+  >("absences");
   const [rawData, setRawData] = useState<AnalyticsRawDataset | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -946,6 +1118,79 @@ export default function AdminAnalyticsPage() {
   );
 
   const kpis = data?.kpis;
+
+  const filteredScorecard = useMemo(() => {
+    if (!data) return [];
+    const q = scorecardSearch.trim().toLowerCase();
+    const list = data.employeeScorecard.filter((row) => {
+      if (!q) return true;
+      return (
+        row.name.toLowerCase().includes(q) ||
+        row.department.toLowerCase().includes(q)
+      );
+    });
+    return [...list].sort((a, b) => {
+      if (scorecardSort === "lates") {
+        return (
+          b.lateCount - a.lateCount ||
+          b.lateMins - a.lateMins ||
+          a.name.localeCompare(b.name)
+        );
+      }
+      if (scorecardSort === "name") {
+        return a.name.localeCompare(b.name);
+      }
+      return (
+        b.totalDaysAway - a.totalDaysAway ||
+        b.lateCount - a.lateCount ||
+        a.name.localeCompare(b.name)
+      );
+    });
+  }, [data, scorecardSearch, scorecardSort]);
+
+  const handleExportScorecardCsv = () => {
+    if (filteredScorecard.length === 0) return;
+    const esc = (v: string | number) => {
+      const s = String(v ?? "");
+      return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const rows = [
+      [
+        "Employee Name",
+        "Department",
+        "Total Days Away",
+        "Approved Absences (d)",
+        "AWOL / Unfiled (d)",
+        "Suspended (d)",
+        "Avg Absences / Month",
+        "Total Lates (days)",
+        "Total Late Minutes",
+        "Avg Lates / Month",
+      ],
+      ...filteredScorecard.map((r) => [
+        r.name,
+        r.department,
+        r.totalDaysAway,
+        r.approvedDays,
+        r.awolDays,
+        r.suspendedDays,
+        r.avgAbsencesPerMonth,
+        r.lateCount,
+        r.lateMins,
+        r.avgLatesPerMonth,
+      ]),
+    ];
+    const csv = "\uFEFF" + rows.map((r) => r.map(esc).join(",")).join("\r\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `attendance-scorecard-${rawData?.todayIso || "export"}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
   const intervalLabel = interval === "weekly" ? "Weekly" : "Monthly";
 
   return (
@@ -1411,6 +1656,251 @@ export default function AdminAnalyticsPage() {
                   formatValue={(v) => `${v}`}
                 />
               </div>
+            </div>
+
+            {/* Section 5: Per-Employee Attendance Scorecard (Absences, AWOL, Suspensions & Lates) */}
+            <div className="rounded-xl border border-slate-300/80 bg-white shadow-xs dark:border-white/[0.12] dark:bg-[#16161B] overflow-hidden">
+              <div className="p-5 border-b border-slate-100 dark:border-white/10 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <Users className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                      <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                        Employee Attendance Scorecard
+                      </h2>
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-neutral-400 mt-0.5">
+                      Per-employee totals and monthly averages for Approved Absences, AWOL, Suspensions, and Lates ({kpis.monthsInRange} mo window).
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleExportScorecardCsv}
+                    disabled={filteredScorecard.length === 0}
+                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-45 dark:border-white/15 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700 transition cursor-pointer shrink-0"
+                  >
+                    <Download className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <span>Export CSV</span>
+                  </button>
+                </div>
+
+                {/* Monthly Averages Strip */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 dark:border-white/10 dark:bg-neutral-900/60">
+                    <div className="text-[11px] font-semibold text-slate-500 dark:text-neutral-400">
+                      Avg Absences / Month (Team)
+                    </div>
+                    <div className="mt-0.5 flex items-baseline gap-2">
+                      <span className="font-mono text-lg font-bold text-slate-900 dark:text-white">
+                        {kpis.avgAbsencesPerMonth}d
+                      </span>
+                      <span className="text-[11px] text-slate-500 dark:text-neutral-400">
+                        ({kpis.avgAbsencesPerEmpPerMonth}d / staff)
+                      </span>
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 dark:border-white/10 dark:bg-neutral-900/60">
+                    <div className="text-[11px] font-semibold text-slate-500 dark:text-neutral-400">
+                      Avg Lates / Month (Team)
+                    </div>
+                    <div className="mt-0.5 flex items-baseline gap-2">
+                      <span className="font-mono text-lg font-bold text-slate-900 dark:text-white">
+                        {kpis.avgLatesPerMonth}
+                      </span>
+                      <span className="text-[11px] text-slate-500 dark:text-neutral-400">
+                        ({kpis.avgLatesPerEmpPerMonth} / staff · {kpis.totalLateMins} mins total)
+                      </span>
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 dark:border-white/10 dark:bg-neutral-900/60">
+                    <div className="text-[11px] font-semibold text-slate-500 dark:text-neutral-400">
+                      Total Days Away Breakdown
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+                      <span className="rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
+                        {kpis.totalAbsentDays}d Approved
+                      </span>
+                      <span className="rounded bg-rose-100 px-1.5 py-0.5 font-semibold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">
+                        {kpis.totalAwolDays}d AWOL
+                      </span>
+                      <span className="rounded bg-purple-100 px-1.5 py-0.5 font-semibold text-purple-700 dark:bg-purple-500/20 dark:text-purple-300">
+                        {kpis.totalSuspendedDays}d Susp
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Search + Sort Controls */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="relative flex-1 sm:max-w-xs">
+                    <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={scorecardSearch}
+                      onChange={(e) => setScorecardSearch(e.target.value)}
+                      placeholder="Filter employee or department..."
+                      className="w-full h-9 rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-neutral-800 dark:text-white"
+                    />
+                  </div>
+                  <div className="inline-flex gap-1 rounded-lg bg-slate-100 p-1 dark:bg-neutral-800 self-start">
+                    {(
+                      [
+                        { id: "absences", label: "Most Absences" },
+                        { id: "lates", label: "Most Lates" },
+                        { id: "name", label: "Name A–Z" },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setScorecardSort(opt.id)}
+                        className={`rounded-md px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
+                          scorecardSort === opt.id
+                            ? "bg-white text-slate-900 shadow-xs dark:bg-neutral-700 dark:text-white"
+                            : "text-slate-600 hover:text-slate-900 dark:text-neutral-400"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {filteredScorecard.length === 0 ? (
+                <div className="p-10 text-center text-xs text-slate-500 dark:text-neutral-400">
+                  No employees match this filter.
+                </div>
+              ) : (
+                <>
+                  {/* Mobile Cards */}
+                  <div className="md:hidden divide-y divide-slate-100 dark:divide-white/5">
+                    {filteredScorecard.map((row) => (
+                      <div key={row.empKey} className="p-4 space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="text-sm font-bold text-slate-900 dark:text-white">
+                              {row.name}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-neutral-400">
+                              {row.department}
+                            </div>
+                          </div>
+                          <div className="text-right font-mono text-xs">
+                            <div className="font-bold text-slate-900 dark:text-white">
+                              {row.totalDaysAway}d away
+                            </div>
+                            <div className="text-[10px] text-slate-500 dark:text-neutral-400">
+                              {row.avgAbsencesPerMonth}d / mo
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+                          {row.approvedDays > 0 && (
+                            <span className="rounded bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">
+                              {row.approvedDays}d Appr
+                            </span>
+                          )}
+                          {row.awolDays > 0 && (
+                            <span className="rounded bg-rose-50 border border-rose-200 px-1.5 py-0.5 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
+                              {row.awolDays}d AWOL
+                            </span>
+                          )}
+                          {row.suspendedDays > 0 && (
+                            <span className="rounded bg-purple-50 border border-purple-200 px-1.5 py-0.5 text-purple-700 dark:border-purple-500/30 dark:bg-purple-500/15 dark:text-purple-300">
+                              {row.suspendedDays}d Susp
+                            </span>
+                          )}
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-700 dark:bg-neutral-800 dark:text-neutral-200">
+                            {row.lateCount} late{row.lateCount === 1 ? "" : "s"} · {row.lateMins}m ({row.avgLatesPerMonth}/mo)
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Desktop Table */}
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200 dark:bg-neutral-800/70 dark:text-neutral-400 dark:border-white/10">
+                        <tr>
+                          <th className="px-5 py-3">Employee</th>
+                          <th className="px-4 py-3">Total Absences</th>
+                          <th className="px-4 py-3">Breakdown</th>
+                          <th className="px-4 py-3 text-right">Avg Abs / Mo</th>
+                          <th className="px-4 py-3 text-right">Total Lates</th>
+                          <th className="px-5 py-3 text-right">Avg Lates / Mo</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+                        {filteredScorecard.map((row) => (
+                          <tr
+                            key={row.empKey}
+                            className="hover:bg-slate-50/80 dark:hover:bg-white/[0.02]"
+                          >
+                            <td className="px-5 py-3">
+                              <div className="font-semibold text-sm text-slate-900 dark:text-white">
+                                {row.name}
+                              </div>
+                              <div className="text-[11px] text-slate-500 dark:text-neutral-400">
+                                {row.department}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 font-mono text-sm font-bold text-slate-900 dark:text-white">
+                              {row.totalDaysAway}d
+                            </td>
+                            <td className="px-4 py-3">
+                              {row.totalDaysAway === 0 ? (
+                                <span className="text-slate-400 dark:text-neutral-500">
+                                  Clean
+                                </span>
+                              ) : (
+                                <div className="flex flex-wrap gap-1 font-mono text-[11px]">
+                                  {row.approvedDays > 0 && (
+                                    <span className="rounded bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">
+                                      {row.approvedDays}d Appr
+                                    </span>
+                                  )}
+                                  {row.awolDays > 0 && (
+                                    <span className="rounded bg-rose-50 border border-rose-200 px-1.5 py-0.5 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
+                                      {row.awolDays}d AWOL
+                                    </span>
+                                  )}
+                                  {row.suspendedDays > 0 && (
+                                    <span className="rounded bg-purple-50 border border-purple-200 px-1.5 py-0.5 text-purple-700 dark:border-purple-500/30 dark:bg-purple-500/15 dark:text-purple-300">
+                                      {row.suspendedDays}d Susp
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono text-slate-700 dark:text-neutral-200">
+                              {row.avgAbsencesPerMonth}d
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono">
+                              {row.lateCount === 0 ? (
+                                <span className="text-slate-400 dark:text-neutral-500">
+                                  0
+                                </span>
+                              ) : (
+                                <span className="font-semibold text-slate-900 dark:text-white">
+                                  {row.lateCount} late{row.lateCount === 1 ? "" : "s"}{" "}
+                                  <span className="text-slate-500 dark:text-neutral-400 font-normal">
+                                    · {row.lateMins}m
+                                  </span>
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-5 py-3 text-right font-mono text-slate-700 dark:text-neutral-200">
+                              {row.avgLatesPerMonth}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
             </div>
           </>
         ) : null}
