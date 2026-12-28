@@ -123,7 +123,7 @@ export async function GET() {
     ).sort((a, b) => a.localeCompare(b));
 
     const payslips = ((payslipRows || []) as Array<Record<string, unknown>>)
-      .filter((s) => !String(s.date_range || "").toLowerCase().includes("13th month"))
+      .filter((s) => !String(s.date_range || "").toLowerCase().includes("13th"))
       .map((s) => {
         const bio = String(s.employee_id || "").trim();
         const emp = empByBio.get(bio);
