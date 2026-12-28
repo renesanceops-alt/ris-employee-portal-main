@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   ChevronDown,
   ChevronRight,
+  Download,
   Eye,
   EyeOff,
   FileCheck2,
@@ -744,6 +745,43 @@ export default function AdminEmployeesPage() {
     }
   };
 
+  const handleExportEmployeeList = () => {
+    if (filteredEmployees.length === 0) {
+      toast.error("No employees to export.");
+      return;
+    }
+
+    const csvEscape = (val: string) => {
+      const s = String(val ?? "");
+      if (/[",\r\n]/.test(s)) {
+        return `"${s.replace(/"/g, '""')}"`;
+      }
+      return s;
+    };
+
+    const sorted = [...filteredEmployees].sort((a, b) =>
+      a.employee_name.localeCompare(b.employee_name)
+    );
+
+    const rows = [
+      ["Employee Name", "Department"],
+      ...sorted.map((emp) => [emp.employee_name, emp.department || ""]),
+    ];
+
+    const csv = "\uFEFF" + rows.map((r) => r.map(csvEscape).join(",")).join("\r\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const today = new Date().toISOString().slice(0, 10);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `employee-list-${today}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast.success(`Exported ${sorted.length} employee${sorted.length === 1 ? "" : "s"}.`);
+  };
+
   return (
     <PortalShell activeApp="employees" defaultRole="admin" fullWidth>
       <div className="space-y-6">
@@ -758,6 +796,16 @@ export default function AdminEmployeesPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportEmployeeList}
+              disabled={loading || filteredEmployees.length === 0}
+              className="inline-flex h-10 sm:h-9 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-45 dark:border-white/15 dark:bg-[#16161B] dark:text-neutral-200 dark:hover:bg-neutral-800 transition cursor-pointer"
+              title="Download CSV (Column A: Employee Name, Column B: Department)"
+            >
+              <Download className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              <span>Export List</span>
+            </button>
             <button
               type="button"
               onClick={() => setShowPayrollDefaultsModal(true)}
