@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPortalSession } from "@/lib/portal-auth";
+import { notifyAdmins } from "@/lib/notifications/portal-notifications";
 import { SUGGESTION_CATEGORIES } from "@/lib/suggestion-types";
 
 const ALLOWED_CATEGORIES = new Set<string>(SUGGESTION_CATEGORIES);
@@ -145,6 +146,13 @@ export async function POST(request: Request) {
       }
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
+
+    await notifyAdmins({
+      category: "suggestion",
+      title: "New Suggestion Box Entry",
+      body: `${isAnonymous ? "Anonymous" : payload.author_name || "An employee"} submitted feedback under ${category}.`,
+      href: "/community/admin?tab=suggestions",
+    });
 
     return NextResponse.json({ suggestion: data }, { status: 201 });
   } catch (error: unknown) {

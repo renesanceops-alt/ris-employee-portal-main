@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPortalSession } from "@/lib/portal-auth";
+import { notifyEmployee } from "@/lib/notifications/portal-notifications";
 
 export async function PATCH(
   request: Request,
@@ -99,6 +100,27 @@ export async function PATCH(
     if (error) {
       console.error("PATCH /api/overtime/[id] error:", error);
       return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    const updatedStatus = String(updates.status || "").toLowerCase();
+    if (
+      (updatedStatus === "approved" || updatedStatus === "rejected") &&
+      data?.biometric_id != null
+    ) {
+      const { data: empRow } = await supabaseAdmin
+        .from("employees")
+        .select("id")
+        .eq("biometric_id", data.biometric_id)
+        .maybeSingle();
+      if (empRow?.id) {
+        const label = updatedStatus === "approved" ? "Approved" : "Rejected";
+        await notifyEmployee(String(empRow.id), {
+          category: "overtime",
+          title: `Overtime ${label}`,
+          body: `Your ${Number(data.overtime_hours || 0)}h OT request for ${String(data.overtime_date || "")} was ${label.toLowerCase()}.`,
+          href: "/overtime",
+        });
+      }
     }
 
     return NextResponse.json({ request: data });

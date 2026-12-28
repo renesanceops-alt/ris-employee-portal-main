@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPortalSession } from "@/lib/portal-auth";
+import { notifyEmployee } from "@/lib/notifications/portal-notifications";
 
 export async function PATCH(
   request: Request,
@@ -76,6 +77,23 @@ export async function PATCH(
     if (error) {
       console.error("PATCH /api/absences/[id] error:", error);
       return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    if (
+      (nextStatus === "approved" || nextStatus === "rejected") &&
+      data?.employee_id
+    ) {
+      const label = nextStatus === "approved" ? "Approved" : "Rejected";
+      const dateSpan =
+        data.end_date && data.end_date !== data.start_date
+          ? `${data.start_date} to ${data.end_date}`
+          : String(data.start_date || "");
+      await notifyEmployee(String(data.employee_id), {
+        category: "absence",
+        title: `Absence Notice ${label}`,
+        body: `Your ${String(data.reason_category || "absence")} notice (${dateSpan}) was ${label.toLowerCase()}.`,
+        href: "/absences",
+      });
     }
 
     return NextResponse.json({ request: data });

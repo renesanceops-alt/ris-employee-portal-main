@@ -19,6 +19,7 @@ import {
   type AbsenceStatus,
 } from "@/lib/absence-types";
 import { notifyDiscordNewAbsence } from "@/lib/notifications/discord";
+import { notifyAdmins } from "@/lib/notifications/portal-notifications";
 
 function normalizeStatus(raw: unknown): AbsenceStatus {
   const s = String(raw || "pending").toLowerCase().trim();
@@ -556,20 +557,28 @@ export async function POST(request: Request) {
     const reviewUrl = baseUrl ? `${baseUrl}/absences/admin` : undefined;
 
     if (!isAdmin || !autoApprove) {
-      await notifyDiscordNewAbsence({
-        employeeName: targetEmpName,
-        biometricId: bioIdNum,
-        department: targetEmpDept,
-        startDate,
-        endDate,
-        durationLabel: getDurationLabel(durationType),
-        totalDays,
-        reasonCategory,
-        reasonDetails: reasonDetails || null,
-        hasAttachment: Boolean(attachmentPath),
-        isLateNotice,
-        reviewUrl,
-      });
+      await Promise.all([
+        notifyDiscordNewAbsence({
+          employeeName: targetEmpName,
+          biometricId: bioIdNum,
+          department: targetEmpDept,
+          startDate,
+          endDate,
+          durationLabel: getDurationLabel(durationType),
+          totalDays,
+          reasonCategory,
+          reasonDetails: reasonDetails || null,
+          hasAttachment: Boolean(attachmentPath),
+          isLateNotice,
+          reviewUrl,
+        }),
+        notifyAdmins({
+          category: "absence",
+          title: "New Absence Notice",
+          body: `${targetEmpName} filed ${reasonCategory} (${startDate}${endDate && endDate !== startDate ? ` to ${endDate}` : ""}).`,
+          href: "/absences/admin",
+        }),
+      ]);
     }
 
     return NextResponse.json({ request: inserted }, { status: 201 });

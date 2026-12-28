@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPortalSession } from "@/lib/portal-auth";
+import { notifyAdmins } from "@/lib/notifications/portal-notifications";
 
 function extractClientIp(request: Request): string {
   const fwd = request.headers.get("x-forwarded-for");
@@ -130,6 +131,13 @@ export async function PATCH(
         }
         return NextResponse.json({ error: updErr.message }, { status: 500 });
       }
+      await notifyAdmins({
+        category: "memo",
+        title: "Memo Signed",
+        body: `${typedName} signed "${String(existing.title || "Memo")}".`,
+        href: "/memos/admin",
+      });
+
       return NextResponse.json({ memo: updated });
     }
 

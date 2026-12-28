@@ -7,6 +7,7 @@ import {
 } from "@/lib/portal-auth";
 import { getMultiplierForOvertimeType } from "@/lib/overtime-types";
 import { notifyDiscordNewOvertime } from "@/lib/notifications/discord";
+import { notifyAdmins } from "@/lib/notifications/portal-notifications";
 
 function normalizeStatus(raw: unknown): "pending" | "approved" | "rejected" {
   const s = String(raw || "approved").toLowerCase().trim();
@@ -374,17 +375,25 @@ export async function POST(request: Request) {
       );
       const reviewUrl = baseUrl ? `${baseUrl}/overtime/admin` : undefined;
 
-      await notifyDiscordNewOvertime({
-        employeeName: targetEmployeeName,
-        biometricId: targetBiometricId,
-        department: session.employee?.department || null,
-        overtimeDate,
-        overtimeHours,
-        overtimeType,
-        otMultiplier: multiplier,
-        reason,
-        reviewUrl,
-      });
+      await Promise.all([
+        notifyDiscordNewOvertime({
+          employeeName: targetEmployeeName,
+          biometricId: targetBiometricId,
+          department: session.employee?.department || null,
+          overtimeDate,
+          overtimeHours,
+          overtimeType,
+          otMultiplier: multiplier,
+          reason,
+          reviewUrl,
+        }),
+        notifyAdmins({
+          category: "overtime",
+          title: "New Overtime Request",
+          body: `${targetEmployeeName} requested ${overtimeHours}h OT on ${overtimeDate}.`,
+          href: "/overtime/admin",
+        }),
+      ]);
     }
 
     return NextResponse.json({ request: data }, { status: 201 });

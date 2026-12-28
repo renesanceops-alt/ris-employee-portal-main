@@ -14,6 +14,10 @@ import {
 } from "@/lib/memo-types";
 import { getManilaTodayDateString } from "@/lib/absence-types";
 import { BRANDING } from "@/lib/branding";
+import {
+  notifyEmployee,
+  notifyEmployees,
+} from "@/lib/notifications/portal-notifications";
 
 function isMissingTableError(
   error: { code?: string; message?: string } | null | undefined
@@ -427,6 +431,16 @@ export async function POST(request: Request) {
         );
       }
 
+      await notifyEmployees(
+        allEmployees.map((emp) => String(emp.id)),
+        {
+          category: "memo",
+          title: "New Company Memo",
+          body: `${title} — please review and sign in the portal.`,
+          href: "/memos",
+        }
+      );
+
       return NextResponse.json(
         { memos: insertedRows, broadcastCount: (insertedRows || []).length },
         { status: 201 }
@@ -539,6 +553,13 @@ export async function POST(request: Request) {
       }
       return NextResponse.json({ error: insErr.message }, { status: 500 });
     }
+
+    await notifyEmployee(employeeId, {
+      category: "memo",
+      title: "New Memo Issued",
+      body: `${title} (${finalOffenseLevel}) — tap to review and sign.`,
+      href: "/memos",
+    });
 
     return NextResponse.json({ memo: inserted }, { status: 201 });
   } catch (error: unknown) {

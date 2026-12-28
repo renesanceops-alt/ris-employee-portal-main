@@ -22,6 +22,7 @@ import AnnouncementsManagerModal from "@/components/portal/AnnouncementsManagerM
 import CompanyFeed from "@/components/portal/CompanyFeed";
 import FormattedAnnouncementMessage from "@/components/portal/FormattedAnnouncementMessage";
 import OnboardingSignModal from "@/components/portal/OnboardingSignModal";
+import PushOptInBanner from "@/components/portal/PushOptInBanner";
 import SuggestionBoxModal from "@/components/portal/SuggestionBoxModal";
 import MilestoneActionModal, {
   type MilestoneActionTarget,
@@ -313,6 +314,8 @@ export default function PortalHubPage() {
               Overview of pending requests, attendance alerts, and team activity.
             </p>
           </div>
+
+          <PushOptInBanner />
 
           {/* One-time migration banner if legacy table lacks new columns */}
           {data?.needsMigration && (
@@ -641,6 +644,10 @@ export default function PortalHubPage() {
         // EMPLOYEE TIMELINE FEED (Announcements, Reactions, Comments, Suggestions)
         // ===================================================================
         <div className="space-y-5">
+          <div className="mx-auto max-w-2xl">
+            <PushOptInBanner />
+          </div>
+
           {/* Missing Government IDs Prompt Banner (Links to /profile) */}
           {data?.missingGovIds && data.missingGovIds.length > 0 && (
             <div className="mx-auto max-w-2xl rounded-xl border border-orange-200 bg-orange-50/70 px-4 py-3.5 dark:border-orange-500/30 dark:bg-orange-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

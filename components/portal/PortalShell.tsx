@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import {
   BarChart3,
+  Bell,
+  BellOff,
   ChevronDown,
   ClipboardList,
   FileWarning,
@@ -32,6 +34,8 @@ import GlitchLogo from "@/components/portal/GlitchLogo";
 import ChangePasswordModal from "@/components/portal/ChangePasswordModal";
 import MemoLetterheadModal from "@/components/portal/MemoLetterheadModal";
 import OnboardingSignModal from "@/components/portal/OnboardingSignModal";
+import NotificationBell from "@/components/portal/NotificationBell";
+import { useWebPush } from "@/lib/notifications/use-web-push";
 import { useModalBehavior } from "@/lib/use-modal-behavior";
 import { useToast } from "@/components/ui/ToastProvider";
 import { BRANDING, DEMO_ACCOUNTS, IS_DEMO_MODE } from "@/lib/branding";
@@ -77,6 +81,8 @@ function AccountDropdown({
   onNavigate?: () => void;
 }) {
   const { resolvedTheme, setTheme } = useTheme();
+  const toast = useToast();
+  const push = useWebPush();
   const [mounted, setMounted] = useState(false);
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -232,6 +238,44 @@ function AccountDropdown({
               {isDark ? "Dark" : "Light"}
             </span>
           </button>
+
+          {push.configured && (push.supported || push.isIosNeedsInstall) && (
+            <button
+              type="button"
+              role="menuitem"
+              disabled={push.busy}
+              onClick={async () => {
+                if (push.subscribed) {
+                  const res = await push.disablePush();
+                  if (res.ok) toast.success("Push notifications turned off.");
+                  else if (res.error) toast.error(res.error);
+                } else {
+                  const res = await push.enablePush();
+                  if (res.ok) toast.success("Push notifications enabled!");
+                  else if (res.error) toast.error(res.error);
+                }
+              }}
+              className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:text-neutral-200 dark:hover:bg-white/10 transition cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2.5">
+                {push.subscribed ? (
+                  <Bell className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                ) : (
+                  <BellOff className="h-4 w-4 text-slate-400" />
+                )}
+                <span>Push Alerts</span>
+              </span>
+              <span
+                className={`text-[10px] font-semibold uppercase tracking-wide ${
+                  push.subscribed
+                    ? "text-emerald-600 dark:text-emerald-400"
+                    : "text-slate-400 dark:text-neutral-500"
+                }`}
+              >
+                {push.busy ? "…" : push.subscribed ? "On" : "Off"}
+              </span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -621,13 +665,18 @@ export default function PortalShell({
               </div>
             </div>
           </Link>
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(false)}
-            className="lg:hidden rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            <div className="hidden lg:block">
+              <NotificationBell align="left" />
+            </div>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+              className="lg:hidden rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         </div>
 
         {/* Navigation Links (Branching Tree Layout) */}
@@ -735,12 +784,15 @@ export default function PortalShell({
                 </span>
               </Link>
             </div>
-            <AccountDropdown
-              variant="topbar"
-              session={session}
-              onChangePassword={() => setPasswordModalOpen(true)}
-              onLogout={handleLogout}
-            />
+            <div className="flex items-center gap-2">
+              <NotificationBell align="right" />
+              <AccountDropdown
+                variant="topbar"
+                session={session}
+                onChangePassword={() => setPasswordModalOpen(true)}
+                onLogout={handleLogout}
+              />
+            </div>
           </header>
 
           <main
@@ -845,8 +897,9 @@ export default function PortalShell({
             })}
           </nav>
 
-          {/* Right: Single Consolidated Account & Settings Dropdown */}
-          <div className="flex items-center shrink-0">
+          {/* Right: Notification Bell + Account & Settings Dropdown */}
+          <div className="flex items-center gap-2 shrink-0">
+            <NotificationBell align="right" />
             <AccountDropdown
               variant="topbar"
               session={session}

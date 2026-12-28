@@ -7,6 +7,10 @@ import {
   MAX_ANNOUNCEMENT_IMAGE_BYTES,
   type AnnouncementTone,
 } from "@/lib/announcement-types";
+import {
+  notifyAllActiveEmployees,
+  notifyEmployees,
+} from "@/lib/notifications/portal-notifications";
 
 function sanitizeFileName(name: string): string {
   return name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80);
@@ -433,6 +437,22 @@ export async function POST(request: Request) {
         );
       }
       return NextResponse.json({ error: insErr.message }, { status: 500 });
+    }
+
+    if (targetEmployeeIds && targetEmployeeIds.length > 0) {
+      await notifyEmployees(targetEmployeeIds, {
+        category: "feed",
+        title: "New Company Update",
+        body: title,
+        href: "/portal",
+      });
+    } else {
+      await notifyAllActiveEmployees({
+        category: "feed",
+        title: "New Company Update",
+        body: title,
+        href: "/portal",
+      });
     }
 
     return NextResponse.json({ announcement: created }, { status: 201 });

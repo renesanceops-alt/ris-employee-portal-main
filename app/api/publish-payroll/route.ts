@@ -4,6 +4,7 @@ import { getPortalSession } from "@/lib/portal-auth";
 import { recordAuditLog } from "@/lib/audit-logger";
 import { getManilaTodayDateString } from "@/lib/absence-types";
 import { computeProbationMilestone } from "@/lib/employee-milestones";
+import { notifyEmployees } from "@/lib/notifications/portal-notifications";
 
 export async function GET() {
   try {
@@ -248,6 +249,34 @@ export async function POST(request: Request) {
         total_net_pay: totalNet,
       },
     });
+
+    if (empIds.length > 0) {
+      const { data: matchedEmps } = await supabase
+        .from("employees")
+        .select("id, biometric_id");
+      if (Array.isArray(matchedEmps)) {
+        const bioSet = new Set(empIds);
+        const targetUuids = (
+          matchedEmps as Array<{ id?: string; biometric_id?: unknown }>
+        )
+          .filter(
+            (e) =>
+              e.id &&
+              e.biometric_id != null &&
+              bioSet.has(String(e.biometric_id).trim())
+          )
+          .map((e) => String(e.id));
+
+        await notifyEmployees(targetUuids, {
+          category: "payslip",
+          title: isThirteenth
+            ? "13th Month Payslip Ready"
+            : "New Payslip Available",
+          body: `Your payslip for ${dateRange || "the latest cutoff"} is now ready to view.`,
+          href: "/my-payslips",
+        });
+      }
+    }
 
     return NextResponse.json({ success: true, count: payslips.length });
   } catch (error: unknown) {
