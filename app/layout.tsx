@@ -3,7 +3,6 @@ import { Geist } from "next/font/google";
 import { ThemeProvider } from "next-themes";
 import { ToastProvider } from "@/components/ui/ToastProvider";
 import PwaRegistrar from "@/components/pwa/PwaRegistrar";
-import PwaSplashScreen from "@/components/pwa/PwaSplashScreen";
 import { BRANDING } from "@/lib/branding";
 import "./globals.css";
 
@@ -102,7 +101,6 @@ export default function RootLayout({
           disableTransitionOnChange
         >
           <PwaRegistrar />
-          <PwaSplashScreen />
           <ToastProvider>{children}</ToastProvider>
         </ThemeProvider>
       </body>
