@@ -3,6 +3,7 @@ import { Geist } from "next/font/google";
 import { ThemeProvider } from "next-themes";
 import { ToastProvider } from "@/components/ui/ToastProvider";
 import PwaRegistrar from "@/components/pwa/PwaRegistrar";
+import PwaSplashScreen from "@/components/pwa/PwaSplashScreen";
 import { BRANDING } from "@/lib/branding";
 import "./globals.css";
 
@@ -32,6 +33,38 @@ export const metadata: Metadata = {
     capable: true,
     statusBarStyle: "default",
     title: `${BRANDING.shortCode} Portal`,
+    startupImage: [
+      {
+        url: "/splash/iphone-se.png",
+        media:
+          "(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)",
+      },
+      {
+        url: "/splash/iphone-13-14.png",
+        media:
+          "(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)",
+      },
+      {
+        url: "/splash/iphone-14-15-16-pro.png",
+        media:
+          "(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)",
+      },
+      {
+        url: "/splash/iphone-16-pro.png",
+        media:
+          "(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)",
+      },
+      {
+        url: "/splash/iphone-14-15-16-plus-max.png",
+        media:
+          "(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)",
+      },
+      {
+        url: "/splash/iphone-16-pro-max.png",
+        media:
+          "(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)",
+      },
+    ],
   },
   formatDetection: {
     telephone: false,
@@ -69,6 +102,7 @@ export default function RootLayout({
           disableTransitionOnChange
         >
           <PwaRegistrar />
+          <PwaSplashScreen />
           <ToastProvider>{children}</ToastProvider>
         </ThemeProvider>
       </body>
