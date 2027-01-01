@@ -41,11 +41,20 @@ export function sessionRecipientKey(session: PortalSession): string | null {
   return null;
 }
 
+function normalizeVapidEnv(raw: string | undefined): string {
+  return (raw || "")
+    .trim()
+    .replace(/^['"]+|['"]+$/g, "")
+    .replace(/\\n|\\r/g, "")
+    .replace(/\s+/g, "")
+    .replace(/=+$/, "");
+}
+
 let vapidConfigured = false;
 function ensureVapidConfigured(): boolean {
   if (vapidConfigured) return true;
-  const publicKey = (process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || "").trim();
-  const privateKey = (process.env.VAPID_PRIVATE_KEY || "").trim();
+  const publicKey = normalizeVapidEnv(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY);
+  const privateKey = normalizeVapidEnv(process.env.VAPID_PRIVATE_KEY);
   const subject = (
     process.env.VAPID_SUBJECT || "mailto:renesanceops@gmail.com"
   ).trim();

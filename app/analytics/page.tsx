@@ -893,9 +893,9 @@ function computeAnalyticsView(
   } else {
     const allDates = [
       ...slips.map((s) => s.sortDate),
-      ...absences.map((a) => a.date),
+      ...abs.map((a) => a.date),
       ...awolInRange.map((a) => a.date),
-      ...suspensions.map((s) => s.date),
+      ...susps.map((s) => s.date),
       ...latesInRange.map((l) => l.date),
     ].filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
     if (allDates.length >= 2) {
@@ -967,7 +967,7 @@ function computeAnalyticsView(
     return created;
   };
 
-  for (const a of absences) {
+  for (const a of abs) {
     const row = getOrCreateScorecard(a.empKey, a.name, a.department);
     row.approvedDays = round2(row.approvedDays + a.days);
   }
@@ -975,7 +975,7 @@ function computeAnalyticsView(
     const row = getOrCreateScorecard(a.empKey, a.name, a.department);
     row.awolDays = round2(row.awolDays + a.days);
   }
-  for (const s of suspensions) {
+  for (const s of susps) {
     const row = getOrCreateScorecard(s.empKey, s.name, s.department);
     row.suspendedDays = round2(row.suspendedDays + s.days);
   }

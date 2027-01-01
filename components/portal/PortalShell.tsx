@@ -10,6 +10,7 @@ import {
   BellOff,
   ChevronDown,
   ClipboardList,
+  Download,
   FileWarning,
   Home,
   KeyRound,
@@ -36,6 +37,7 @@ import MemoLetterheadModal from "@/components/portal/MemoLetterheadModal";
 import OnboardingSignModal from "@/components/portal/OnboardingSignModal";
 import NotificationBell from "@/components/portal/NotificationBell";
 import { useWebPush } from "@/lib/notifications/use-web-push";
+import { usePwaInstall } from "@/lib/pwa/use-pwa-install";
 import { useModalBehavior } from "@/lib/use-modal-behavior";
 import { useToast } from "@/components/ui/ToastProvider";
 import { BRANDING, DEMO_ACCOUNTS, IS_DEMO_MODE } from "@/lib/branding";
@@ -83,6 +85,7 @@ function AccountDropdown({
   const { resolvedTheme, setTheme } = useTheme();
   const toast = useToast();
   const push = useWebPush();
+  const pwa = usePwaInstall();
   const [mounted, setMounted] = useState(false);
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -274,6 +277,30 @@ function AccountDropdown({
               >
                 {push.busy ? "…" : push.subscribed ? "On" : "Off"}
               </span>
+            </button>
+          )}
+
+          {!pwa.isStandalone && (pwa.canInstall || pwa.isIosInstallable) && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={async () => {
+                setOpen(false);
+                if (pwa.canInstall) {
+                  const outcome = await pwa.promptInstall();
+                  if (outcome === "accepted") {
+                    toast.success(`${BRANDING.shortCode} Portal installed!`);
+                  }
+                } else {
+                  toast.info(
+                    "On iPhone/iPad, tap Share → Add to Home Screen to install the app."
+                  );
+                }
+              }}
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-blue-700 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-500/15 transition cursor-pointer"
+            >
+              <Download className="h-4 w-4" />
+              <span>Install App</span>
             </button>
           )}
 

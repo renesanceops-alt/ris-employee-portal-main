@@ -2,9 +2,19 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+function normalizeVapidKey(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^['"]+|['"]+$/g, "")
+    .replace(/\\n|\\r/g, "")
+    .replace(/\s+/g, "")
+    .replace(/=+$/, "");
+}
+
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
-  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const cleaned = normalizeVapidKey(base64String);
+  const padding = "=".repeat((4 - (cleaned.length % 4)) % 4);
+  const base64 = (cleaned + padding).replace(/-/g, "+").replace(/_/g, "/");
   const rawData = window.atob(base64);
   const buffer = new ArrayBuffer(rawData.length);
   const outputArray = new Uint8Array(buffer);
@@ -12,6 +22,42 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
     outputArray[i] = rawData.charCodeAt(i);
   }
   return outputArray;
+}
+
+function decodeAndValidateVapidPublicKey(
+  raw: string
+): { ok: true; key: Uint8Array<ArrayBuffer> } | { ok: false; error: string } {
+  const cleaned = normalizeVapidKey(raw);
+  if (!cleaned) {
+    return {
+      ok: false,
+      error: "Push notifications are not configured on the server yet.",
+    };
+  }
+  if (!/^[A-Za-z0-9\-_+/]+$/.test(cleaned)) {
+    return {
+      ok: false,
+      error:
+        "NEXT_PUBLIC_VAPID_PUBLIC_KEY contains invalid characters. Generate a fresh keypair with 'npx web-push generate-vapid-keys' and redeploy.",
+    };
+  }
+  try {
+    const key = urlBase64ToUint8Array(cleaned);
+    // Web Push requires a 65-byte uncompressed P-256 EC public key starting with 0x04.
+    if (key.length !== 65 || key[0] !== 0x04) {
+      return {
+        ok: false,
+        error: `NEXT_PUBLIC_VAPID_PUBLIC_KEY is invalid (decoded ${key.length} bytes; expected a 65-byte uncompressed P-256 public key starting with 'B'). Make sure you didn't paste the private key or truncate it, then redeploy.`,
+      };
+    }
+    return { ok: true, key };
+  } catch {
+    return {
+      ok: false,
+      error:
+        "NEXT_PUBLIC_VAPID_PUBLIC_KEY could not be decoded. Re-copy the Public Key from 'npx web-push generate-vapid-keys' and redeploy.",
+    };
+  }
 }
 
 export interface WebPushState {
@@ -26,7 +72,9 @@ export interface WebPushState {
 }
 
 export function useWebPush(): WebPushState {
-  const vapidPublicKey = (process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || "").trim();
+  const vapidPublicKey = normalizeVapidKey(
+    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || ""
+  );
   const configured = Boolean(vapidPublicKey);
 
   const [supported, setSupported] = useState(false);
@@ -87,6 +135,11 @@ export function useWebPush(): WebPushState {
       };
     }
 
+    const decodedKey = decodeAndValidateVapidPublicKey(vapidPublicKey);
+    if (!decodedKey.ok) {
+      return { ok: false, error: decodedKey.error };
+    }
+
     setBusy(true);
     try {
       const perm = await Notification.requestPermission();
@@ -101,15 +154,35 @@ export function useWebPush(): WebPushState {
         };
       }
 
-      const registration = await navigator.serviceWorker.register("/sw.js");
+      const registration = await navigator.serviceWorker.register("/sw.js", {
+        scope: "/",
+        updateViaCache: "none",
+      });
       await navigator.serviceWorker.ready;
 
       let subscription = await registration.pushManager.getSubscription();
       if (!subscription) {
-        subscription = await registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
-        });
+        try {
+          subscription = await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: decodedKey.key,
+          });
+        } catch (subErr) {
+          // If an older subscription exists with a rotated VAPID key, unsubscribe and retry once.
+          if (
+            subErr instanceof DOMException &&
+            subErr.name === "InvalidStateError"
+          ) {
+            const existing = await registration.pushManager.getSubscription();
+            if (existing) await existing.unsubscribe().catch(() => {});
+            subscription = await registration.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey: decodedKey.key,
+            });
+          } else {
+            throw subErr;
+          }
+        }
       }
 
       const json = subscription.toJSON();

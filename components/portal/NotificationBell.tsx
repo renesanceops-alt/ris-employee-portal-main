@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
   Bell,
@@ -62,7 +63,9 @@ export default function NotificationBell({
 }: NotificationBellProps) {
   const router = useRouter();
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
+  const [mobileTop, setMobileTop] = useState<number | null>(null);
   const [notifications, setNotifications] = useState<PortalNotificationRecord[]>(
     []
   );
@@ -94,23 +97,46 @@ export default function NotificationBell({
   }, [loadNotifications]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setMobileTop(null);
+      return;
+    }
+
+    const updatePosition = () => {
+      if (window.innerWidth < 640 && rootRef.current) {
+        const rect = rootRef.current.getBoundingClientRect();
+        setMobileTop(Math.max(8, Math.round(rect.bottom + 8)));
+      } else {
+        setMobileTop(null);
+      }
+    };
+
+    updatePosition();
     setLoading(true);
     loadNotifications().finally(() => setLoading(false));
 
     const handlePointerDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        setOpen(false);
+      const target = e.target as Node;
+      if (
+        (rootRef.current && rootRef.current.contains(target)) ||
+        (panelRef.current && panelRef.current.contains(target))
+      ) {
+        return;
       }
+      setOpen(false);
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpen(false);
     };
     document.addEventListener("mousedown", handlePointerDown);
     document.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
     return () => {
       document.removeEventListener("mousedown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
     };
   }, [open, loadNotifications]);
 
@@ -166,87 +192,126 @@ export default function NotificationBell({
         )}
       </button>
 
-      {open && (
-        <div
-          className={`absolute z-50 mt-2 w-80 sm:w-96 max-w-[calc(100vw-1.5rem)] rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-white/15 dark:bg-[#1B1B22] overflow-hidden ${
-            align === "left" ? "left-0" : "right-0"
-          }`}
-        >
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-white/10 px-4 py-3">
-            <div className="flex items-center gap-2">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Notifications
-              </h3>
+      {open && (() => {
+        const panelContent = (
+          <>
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-white/10 px-4 py-3">
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Notifications
+                </h3>
+                {unreadCount > 0 && (
+                  <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-700 dark:bg-blue-500/20 dark:text-blue-300">
+                    {unreadCount} new
+                  </span>
+                )}
+              </div>
               {unreadCount > 0 && (
-                <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-700 dark:bg-blue-500/20 dark:text-blue-300">
-                  {unreadCount} new
-                </span>
+                <button
+                  type="button"
+                  onClick={handleMarkAllRead}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400 cursor-pointer"
+                >
+                  <CheckCheck className="h-3.5 w-3.5" />
+                  <span>Mark all read</span>
+                </button>
               )}
             </div>
-            {unreadCount > 0 && (
-              <button
-                type="button"
-                onClick={handleMarkAllRead}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400 cursor-pointer"
-              >
-                <CheckCheck className="h-3.5 w-3.5" />
-                <span>Mark all read</span>
-              </button>
-            )}
-          </div>
 
-          <div className="max-h-96 overflow-y-auto divide-y divide-slate-100 dark:divide-white/[0.06]">
-            {loading && notifications.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-500 dark:text-neutral-400">
-                Loading notifications…
-              </div>
-            ) : notifications.length === 0 ? (
-              <div className="p-8 text-center space-y-1">
-                <Bell className="h-6 w-6 mx-auto text-slate-300 dark:text-neutral-600" />
-                <p className="text-xs font-semibold text-slate-700 dark:text-neutral-300">
-                  All caught up
-                </p>
-                <p className="text-[11px] text-slate-500 dark:text-neutral-400">
-                  You&apos;ll see memo, approval, and payslip updates here.
-                </p>
-              </div>
-            ) : (
-              notifications.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleClickItem(item)}
-                  className={`w-full text-left px-4 py-3 flex items-start gap-3 transition cursor-pointer ${
-                    item.is_read
-                      ? "hover:bg-slate-50 dark:hover:bg-white/[0.03]"
-                      : "bg-blue-50/50 hover:bg-blue-50 dark:bg-blue-500/[0.08] dark:hover:bg-blue-500/[0.14]"
-                  }`}
-                >
-                  <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 dark:bg-neutral-800">
-                    <CategoryIcon category={item.category} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="text-xs font-bold text-slate-900 dark:text-white leading-snug">
-                        {item.title}
-                      </span>
-                      <span className="text-[10px] text-slate-400 dark:text-neutral-500 shrink-0">
-                        {formatRelativeTime(item.created_at)}
-                      </span>
+            <div
+              className="overflow-y-auto divide-y divide-slate-100 dark:divide-white/[0.06]"
+              style={{
+                maxHeight:
+                  mobileTop !== null
+                    ? `calc(100dvh - ${mobileTop}px - 4.75rem)`
+                    : "24rem",
+              }}
+            >
+              {loading && notifications.length === 0 ? (
+                <div className="p-8 text-center text-xs text-slate-500 dark:text-neutral-400">
+                  Loading notifications…
+                </div>
+              ) : notifications.length === 0 ? (
+                <div className="p-8 text-center space-y-1">
+                  <Bell className="h-6 w-6 mx-auto text-slate-300 dark:text-neutral-600" />
+                  <p className="text-xs font-semibold text-slate-700 dark:text-neutral-300">
+                    All caught up
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-neutral-400">
+                    You&apos;ll see memo, approval, and payslip updates here.
+                  </p>
+                </div>
+              ) : (
+                notifications.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleClickItem(item)}
+                    className={`w-full text-left px-4 py-3 flex items-start gap-3 transition cursor-pointer ${
+                      item.is_read
+                        ? "hover:bg-slate-50 dark:hover:bg-white/[0.03]"
+                        : "bg-blue-50/50 hover:bg-blue-50 dark:bg-blue-500/[0.08] dark:hover:bg-blue-500/[0.14]"
+                    }`}
+                  >
+                    <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 dark:bg-neutral-800">
+                      <CategoryIcon category={item.category} />
                     </div>
-                    <p className="text-xs text-slate-600 dark:text-neutral-300 mt-0.5 line-clamp-2 leading-relaxed">
-                      {item.body}
-                    </p>
-                  </div>
-                  {!item.is_read && (
-                    <span className="mt-2 h-2 w-2 rounded-full bg-blue-600 shrink-0" />
-                  )}
-                </button>
-              ))
-            )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-900 dark:text-white leading-snug">
+                          {item.title}
+                        </span>
+                        <span className="text-[10px] text-slate-400 dark:text-neutral-500 shrink-0">
+                          {formatRelativeTime(item.created_at)}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-neutral-300 mt-0.5 line-clamp-2 leading-relaxed">
+                        {item.body}
+                      </p>
+                    </div>
+                    {!item.is_read && (
+                      <span className="mt-2 h-2 w-2 rounded-full bg-blue-600 shrink-0" />
+                    )}
+                  </button>
+                ))
+              )}
+            </div>
+          </>
+        );
+
+        if (mobileTop !== null && typeof document !== "undefined") {
+          return createPortal(
+            <>
+              <div
+                aria-hidden="true"
+                onClick={() => setOpen(false)}
+                className="fixed inset-0 z-50 bg-slate-900/20 backdrop-blur-[1px]"
+              />
+              <div
+                ref={panelRef}
+                role="dialog"
+                aria-label="Notifications"
+                style={{ top: mobileTop }}
+                className="fixed left-3 right-3 z-[60] rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-white/15 dark:bg-[#1B1B22] overflow-hidden"
+              >
+                {panelContent}
+              </div>
+            </>,
+            document.body
+          );
+        }
+
+        return (
+          <div
+            ref={panelRef}
+            className={`hidden sm:block absolute z-50 mt-2 w-96 max-w-[calc(100vw-1.5rem)] rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-white/15 dark:bg-[#1B1B22] overflow-hidden ${
+              align === "left" ? "left-0" : "right-0"
+            }`}
+          >
+            {panelContent}
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }
